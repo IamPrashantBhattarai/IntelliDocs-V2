@@ -1,0 +1,75 @@
+{"text": "Can you pull up the scan of my nagarikta?", "label": "image_retrieval"}
+{"text": "I need my passport photo page to upload for the visa form", "label": "image_retrieval"}
+{"text": "show the license", "label": "image_retrieval"}
+{"text": "where's the pic of dad's bluebook", "label": "image_retrieval"}
+{"text": "my SEE marksheet please", "label": "image_retrieval"}
+{"text": "Display every certificate I've uploaded", "label": "image_retrieval"}
+{"text": "photos from our Mustang trip", "label": "image_retrieval"}
+{"text": "find the selfie I took at Rara", "label": "image_retrieval"}
+{"text": "the picture with the yellow taxi", "label": "image_retrieval"}
+{"text": "show me something with a mountain in it", "label": "image_retrieval"}
+{"text": "open the receipt image from Bhatbhateni", "label": "image_retrieval"}
+{"text": "I want the original copy of the rent agreement to print", "label": "image_retrieval"}
+{"text": "hajurbuwa ko lalpurja ko photo khojdeu", "label": "image_retrieval"}
+{"text": "can I see mom's citizenship, front and back", "label": "image_retrieval"}
+{"text": "get me the scanned admit card", "label": "image_retrieval"}
+{"text": "show pictures where my dog appears", "label": "image_retrieval"}
+{"text": "images from Tihar last year", "label": "image_retrieval"}
+{"text": "look for a photo of a stupa at night", "label": "image_retrieval"}
+{"text": "that wedding photo with the red saree", "label": "image_retrieval"}
+{"text": "my id card pic", "label": "image_retrieval"}
+{"text": "Find my vaccination card image, the school needs it", "label": "image_retrieval"}
+{"text": "show the screenshot of my bank transfer", "label": "image_retrieval"}
+{"text": "pics of momo", "label": "image_retrieval"}
+{"text": "display the PAN card", "label": "image_retrieval"}
+{"text": "I'd like to view the land certificate document", "label": "image_retrieval"}
+{"text": "What's the citizenship number on my nagarikta?", "label": "text_retrieval"}
+{"text": "When will my passport expire?", "label": "text_retrieval"}
+{"text": "how much was last month's electricity bill?", "label": "text_retrieval"}
+{"text": "What GPA did I get in +2?", "label": "text_retrieval"}
+{"text": "Which ward am I registered in according to my citizenship?", "label": "text_retrieval"}
+{"text": "What's my blood group, it should be on the license", "label": "text_retrieval"}
+{"text": "Did I pay the internet bill for Mangsir?", "label": "text_retrieval"}
+{"text": "Who is the landlord in my rent agreement?", "label": "text_retrieval"}
+{"text": "How many days of warranty are left on the fridge?", "label": "text_retrieval"}
+{"text": "what was my hemoglobin in the lab report", "label": "text_retrieval"}
+{"text": "tell me dad's date of birth from his citizenship", "label": "text_retrieval"}
+{"text": "What is my PAN number?", "label": "text_retrieval"}
+{"text": "summarise my offer letter", "label": "text_retrieval"}
+{"text": "what does the notice say about the exam schedule?", "label": "text_retrieval"}
+{"text": "is my driving license still valid?", "label": "text_retrieval"}
+{"text": "mero passport kahile expire hunchha?", "label": "text_retrieval"}
+{"text": "what's the policy number of my health insurance", "label": "text_retrieval"}
+{"text": "what are the terms in the rent agreement about deposit?", "label": "text_retrieval"}
+{"text": "When did I join my current company according to the experience letter?", "label": "text_retrieval"}
+{"text": "total amount on the Daraz invoice?", "label": "text_retrieval"}
+{"text": "which district issued my citizenship?", "label": "text_retrieval"}
+{"text": "what's written under remarks in my transcript", "label": "text_retrieval"}
+{"text": "Who is our deputy head of department?", "label": "text_retrieval"}
+{"text": "how much premium do I pay every year", "label": "text_retrieval"}
+{"text": "my symbol number in SEE?", "label": "text_retrieval"}
+{"text": "What is a citizenship certificate used for?", "label": "freewill"}
+{"text": "How do I renew a passport in Nepal?", "label": "freewill"}
+{"text": "hello there", "label": "freewill"}
+{"text": "Write me a haiku about monsoon", "label": "freewill"}
+{"text": "What's the difference between AD and BS calendars?", "label": "freewill"}
+{"text": "Explain what OCR means", "label": "freewill"}
+{"text": "Tell me a fun fact about Everest", "label": "freewill"}
+{"text": "how are you doing today", "label": "freewill"}
+{"text": "Give me tips for my bachelor's viva", "label": "freewill"}
+{"text": "What is retrieval augmented generation?", "label": "freewill"}
+{"text": "namaste, k cha?", "label": "freewill"}
+{"text": "What's 12% VAT on 5000 rupees?", "label": "freewill"}
+{"text": "What documents do I need to open a bank account?", "label": "freewill"}
+{"text": "Recommend a Nepali novel", "label": "freewill"}
+{"text": "Who is the current prime minister of Nepal?", "label": "freewill"}
+{"text": "Is a driving license valid as ID in Nepal?", "label": "freewill"}
+{"text": "thank you, that was helpful", "label": "freewill"}
+{"text": "Explain how CLIP works", "label": "freewill"}
+{"text": "What should I name my puppy?", "label": "freewill"}
+{"text": "Draft a leave application for two days", "label": "freewill"}
+{"text": "what's the typical GPA needed for a scholarship abroad", "label": "freewill"}
+{"text": "teach me how to make sel roti", "label": "freewill"}
+{"text": "tell me a joke about engineers", "label": "freewill"}
+{"text": "how does a passport photo need to look?", "label": "freewill"}
+{"text": "what can you do for me?", "label": "freewill"}

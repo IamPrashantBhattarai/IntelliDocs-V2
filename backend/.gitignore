@@ -1,0 +1,15 @@
+.env
+
+myvenv
+clip_finetuned/
+fine_tuned_model/
+
+user_content/
+models/
+__pycache__/
+*.pyc
+embeddings_cache_base_clip.pkl
+embeddings_cache_v2*.pkl
+
+data/
+.pytest_cache/

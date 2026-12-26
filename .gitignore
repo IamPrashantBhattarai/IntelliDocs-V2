@@ -1,0 +1,20 @@
+.DS_Store
+.env
+
+# Version 1 files with real personal documents. Never commit these.
+/*.jpg
+/backend/vector_store/
+/backend/output.json
+/backend/embeddings_cache.pkl
+/backend/*.ipynb
+/docs/paper-v1/
+
+# Local uploads, models and datasets
+/backend/data/
+/backend/user_content/
+/backend/models/
+/research/data/
+/research/runs/
+
+frontend/.idea/
+*.iml

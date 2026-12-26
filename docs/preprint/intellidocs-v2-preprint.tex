@@ -1,0 +1,366 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{microtype}\emergencystretch=1.5em
+\linespread{1.08}
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\newfontfamily\deva{Kohinoor Devanagari}[Script=Devanagari,Scale=0.92]
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,multirow}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.2em}
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.0ex plus .3ex}{0.6ex}
+\titlespacing*{\subsection}{0pt}{0.8ex plus .2ex}{0.4ex}
+\usepackage[font=small,labelfont=bf,skip=3pt]{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[C]{\small\thepage}
+\fancyhead[R]{\footnotesize\color{gray} Preprint --- work in progress, November 2026}
+
+\definecolor{done}{HTML}{1B7F4B}
+\definecolor{plan}{HTML}{B5651D}
+\newcommand{\done}{\textcolor{done}{\textbf{[done]}}}
+\newcommand{\plan}{\textcolor{plan}{\textbf{[planned]}}}
+
+\title{\vspace{-1.2cm}\textbf{IntelliDocs-V2: Towards Verifiable Multimodal Question Answering over Nepali--English Personal Documents}}
+\author{Prashant Bhattarai \quad Saurab Baral \quad Kritika Thapa \quad Roshan Chaudhary\\[2pt]
+\small Department of Electronics and Computer Engineering, IOE Purwanchal Campus, Tribhuvan University, Nepal}
+\date{\vspace{-0.6cm}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+People in Nepal keep their most important records---citizenship certificates, land-ownership
+certificates (\emph{lalpurja}), vehicle bluebooks, SEE marksheets, PAN and bank documents---as
+phone photographs of printed paper that mixes Devanagari and Latin script. Existing
+retrieval-augmented generation (RAG) assistants are built and evaluated for clean English text,
+and they answer even when the evidence is missing. This preprint describes the vision and current
+state of \textbf{IntelliDocs-V2}, a research upgrade of our published personal document assistant
+Intelli-Docs~\cite{bhattarai2026}. We pursue three goals: (i)~\emph{NepDocBench}, the first
+benchmark for question answering over Nepali--English personal documents; (ii)~a controlled
+comparison of \emph{OCR-based} and \emph{OCR-free} (ColPali-style) multimodal retrieval on these
+documents; and (iii)~\emph{answers you can check}: every answer carries page-level citations and a
+visual region on the source image, and the system abstains when evidence is insufficient, all
+running on a single laptop with free-tier APIs. As a reproducible foundation we have rebuilt and
+released the two learned components of v1: a query router that reaches 98.4\% accuracy on held-out
+query templates, and a partially fine-tuned CLIP ViT-B/16 that improves Flickr30K text-to-image
+Recall@1 from 62.1 to 76.9 under a fully specified protocol. We also report an audit of v1's
+evaluation and outline the experimental plan for the full study.
+\end{abstract}
+
+\section{Introduction}
+Personal documents differ from web or enterprise documents in ways that break standard RAG
+pipelines. They are few per user but high-stakes; most exist only as camera images; and in Nepal
+they are typically bilingual, with Devanagari field labels, Latin-script numerals, stamps, seals and
+handwriting on the same page. A user's question---``\emph{What is the issue date on my citizenship?}''
+or ``{\deva नागरिकता नम्बर कति हो?}''---has a single short answer that must be \emph{correct}, and a
+wrong but fluent answer is worse than none.
+
+Our earlier system, Intelli-Docs~\cite{bhattarai2026}, combined Tesseract OCR~\cite{smith2007},
+BLIP captions, CLIP image search~\cite{radford2021}, a BERT query router~\cite{devlin2019} and a
+Groq-hosted LLM into a mobile assistant. Its evaluation, however, used Flickr30K~\cite{young2014}
+and tourist photos rather than personal documents, did not release weights, labels or splits, and
+did not measure whether answers were grounded. Its own future work called for a personal-document
+corpus and comparisons against simpler baselines.
+
+IntelliDocs-V2 turns that system into a research platform. Our contributions are:
+\begin{enumerate}
+  \item \textbf{NepDocBench} \plan: a privacy-safe benchmark of synthetic and consented real
+        Nepali--English personal documents with questions, answers, evidence boxes and unanswerable
+        questions (Sec.~\ref{sec:bench}).
+  \item \textbf{OCR vs.\ OCR-free retrieval} \plan: the first controlled comparison of
+        Tesseract-based text RAG and late-interaction vision retrievers~\cite{faysse2024} on
+        low-resource bilingual documents, including OCR error analysis (Sec.~\ref{sec:system}).
+  \item \textbf{Verifiable answering} \plan: citation, visual grounding and calibrated abstention,
+        with metrics for each (Sec.~\ref{sec:verify}).
+  \item \textbf{Reproducible foundation} \done: re-built router and CLIP models with released
+        data generators, splits and evaluation code, and an audit of v1's reported metrics
+        (Sec.~\ref{sec:prelim}).
+\end{enumerate}
+
+\section{Related Work}
+\textbf{RAG and grounded generation.} RAG~\cite{lewis2020} conditions an LLM on retrieved passages.
+Work on attributed generation such as ALCE~\cite{gao2023} and Self-RAG~\cite{asai2024} evaluates
+whether outputs cite supporting evidence, and SQuAD~2.0~\cite{rajpurkar2018} introduced
+unanswerable questions. These studies use clean English text; we study scanned bilingual images.
+
+\textbf{Document understanding.} DocVQA~\cite{mathew2021} benchmarks question answering on document
+images; OCR-free models such as Donut~\cite{kim2022} and layout-aware models such as
+LayoutLMv3~\cite{huang2022} read pages directly. ColPali~\cite{faysse2024} retrieves page images
+with multi-vector late interaction over vision-language embeddings and outperforms OCR pipelines
+on English visually rich documents. Whether this holds for Devanagari, where OCR is weaker
+but vision-language pre-training data is also scarce, is open.
+
+\textbf{Low-resource South Asian NLP.} Multilingual encoders such as XLM-R~\cite{conneau2020},
+MuRIL~\cite{khanuja2021} and BGE-M3~\cite{chen2024} cover Nepali, but there is, to our knowledge,
+no public benchmark for retrieval or question answering over Nepali \emph{personal documents}.
+
+\section{System Design}\label{sec:system}
+Fig.~\ref{fig:arch} shows the V2 architecture. A query is routed to one of three paths; document
+retrieval runs through either an OCR-based or an OCR-free index (or both, for hybrid retrieval);
+and a verifier decides whether to answer, with which citations, or to abstain.
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=9mm, minimum width=23mm, inner sep=3pt, fill=white},
+  new/.style={box, draw=plan, thick, fill=plan!8},
+  ok/.style={box, draw=done, thick, fill=done!8},
+  lab/.style={font=\scriptsize\itshape, fill=white, inner sep=1pt},
+  arr/.style={-{Latex[length=2mm]}, thick, gray!60!black}]
+  % ingestion lane
+  \node[box] (doc) at (0,2) {Document photo / PDF\\(Devanagari + Latin)};
+  \node[box] (ocr) at (3.6,2.8) {Tesseract OCR\\(eng+hin+nep)};
+  \node[box] (vis) at (3.6,1.2) {Page image\\patches};
+  \node[box] (tidx) at (7.2,2.8) {Text index\\(dense + BM25)};
+  \node[new] (vidx) at (7.2,1.2) {Multi-vector page\\index (ColPali)};
+  \begin{scope}[on background layer]
+    \node[draw=gray, dashed, rounded corners=3pt, fit=(tidx)(vidx), inner sep=6pt, label={[font=\scriptsize\itshape, gray]above:document indexes}] (grp) {};
+  \end{scope}
+  % query lane
+  \node[box] (q) at (0,-0.8) {User query\\(en / ne / romanized)};
+  \node[ok] (router) at (3.6,-0.8) {BERT query\\router};
+  \node[ok] (clip) at (7.2,-0.8) {CLIP ViT-B/16\\photo index};
+  % answer lane
+  \node[new] (ver) at (10.9,2) {Verifier: evidence\\check, citation + box,\\abstain?};
+  \node[box] (llm) at (14.4,2) {LLM\\(Groq, free tier)};
+  \node[box] (ans) at (14.4,-0.8) {Answer + citations\\or ``not found''};
+  % edges
+  \draw[arr] (doc.east) -- (ocr.west);
+  \draw[arr] (doc.east) -- (vis.west);
+  \draw[arr] (ocr) -- (tidx);
+  \draw[arr] (vis) -- (vidx);
+  \draw[arr] (q) -- (router);
+  \draw[arr] (router) -- node[lab, above]{photos} (clip);
+  \draw[arr] (router.north east) -- node[lab, sloped, above]{document QA} (grp.south west);
+  \draw[arr] (grp.east |- tidx) -- (ver);
+  \draw[arr] (grp.east |- vidx) -- (ver);
+  \draw[arr] (ver) -- (llm);
+  \draw[arr] (llm) -- (ans);
+  \draw[arr, dashed] (clip) -- node[lab, above]{matching photos} (ans);
+  \draw[arr] (router.south) -- ++(0,-0.8) -| node[lab, pos=0.25, below]{general chat} ([xshift=8mm]llm.south east) |- (llm.east);
+\end{tikzpicture}}
+\caption{IntelliDocs-V2 architecture. Green: rebuilt and evaluated components; orange: new
+research components under development. The OCR-based and OCR-free indexes are evaluated
+separately and as a hybrid.}
+\label{fig:arch}
+\end{figure}
+
+\textbf{Query routing.} A fine-tuned BERT classifier assigns each query to \emph{text retrieval}
+(questions about document content), \emph{image retrieval} (find a photo or the document itself) or
+\emph{freewill} (general conversation). Routing errors are silent failures, so we evaluate the router
+on unseen phrasings rather than unseen sentences (Sec.~\ref{sec:prelim}).
+
+\textbf{OCR-based path.} Pages are read with Tesseract (\texttt{eng+hin+nep}), chunked and embedded.
+V1 applied an English spellchecker to OCR output, which corrupted names and all Devanagari text
+(e.g.\ the name \emph{Kumari} became \emph{kumasi}); V2 disables it by default. Tesseract still
+makes script-level errors, e.g.\ reading {\deva नागरिकता} (citizenship) as {\deva नागरकिता}, which
+motivates both multilingual embeddings (BGE-M3) and a hybrid with lexical BM25 matching.
+
+\textbf{OCR-free path.} A ColPali-family retriever~\cite{faysse2024} encodes each page image as a
+bag of patch embeddings and scores a query by late interaction,
+$s(q,d)=\sum_{i}\max_{j}\, \mathbf{q}_i^{\top}\mathbf{d}_j$. Because our compute budget is a 16\,GB
+laptop, we focus on small models (e.g.\ ColSmol, ColQwen2 at reduced resolution) and measure
+indexing time and memory alongside accuracy. The max-similarity map over patches gives a free
+visual localisation of the evidence, which we reuse for grounding.
+
+\textbf{Photo search.} Personal photos (not documents) remain on the CLIP path; our fine-tuned
+ViT-B/16 is described in Sec.~\ref{sec:prelim}.
+
+\subsection{Verifiable answering}\label{sec:verify}
+The generator receives numbered evidence units (text chunks with page ids, or page images) and must
+return an answer with cited unit ids. A verifier then (1) checks that every cited unit exists and
+that the answer string, or its normalised form (dates in BS/AD, Devanagari vs.\ Arabic digits), is
+supported by the cited text; (2) projects the citation to a bounding box on the source image, via
+OCR word boxes or the late-interaction patch map; and (3) abstains when retrieval confidence or
+support falls below a threshold tuned on a validation split. Abstention turns the system from
+``always answers'' into ``answers only when it can show where the answer is''.
+
+\section{NepDocBench}\label{sec:bench}
+Real personal documents cannot be published. NepDocBench therefore combines two sources:
+\begin{itemize}
+  \item \textbf{Synthetic documents}: templates that reproduce the layout of common Nepali documents,
+        filled with fake names, numbers and dates, then rendered and re-photographed under realistic
+        conditions (angle, blur, low light, folds, stamps) to obtain camera-quality images.
+  \item \textbf{Consented real documents}: a small set contributed by volunteers, with personal
+        fields redacted or replaced before release; used as a realism check, not for training.
+\end{itemize}
+
+\begin{table}[ht]
+\centering\small
+\caption{Planned NepDocBench composition (target sizes).}
+\label{tab:bench}
+\begin{tabularx}{0.75\textwidth}{@{}Xr@{}}
+\toprule
+Document types & citizenship, lalpurja, bluebook, \\
+ & SEE/+2 marksheet, PAN, bank \\
+ & statement, bills, certificates \\
+Pages (synthetic / real) & $\sim$1{,}000 / $\sim$100 \\
+QA pairs & $\sim$2{,}000 \\
+\quad extractive field questions & 60\% \\
+\quad reasoning (compare, compute, date) & 20\% \\
+\quad unanswerable & 20\% \\
+Query languages & English, Nepali, romanized \\
+Annotations & answer, page id, evidence box \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Each question is annotated with its answer, the evidence page and a bounding box around the
+evidence. Questions are asked in English, Devanagari Nepali and romanized Nepali, since users mix
+all three. A subset is double-annotated to report inter-annotator agreement.
+
+\textbf{Metrics.} \emph{Retrieval}: Recall@$k$ and nDCG@5 over pages. \emph{OCR}: character and
+word error rate on Devanagari and Latin regions separately. \emph{Answering}: exact match and ANLS
+(the DocVQA string-similarity score). \emph{Verifiability}: citation precision and recall, evidence
+box IoU, and abstention quality on unanswerable questions (precision/recall of ``not found'' and
+risk--coverage curves). \emph{Efficiency}: indexing time per page, query latency and peak memory on
+the laptop.
+
+\section{Preliminary Results}\label{sec:prelim}
+V1 released neither its weights nor its training labels or test split, so before claiming any
+improvement we rebuilt both learned components from documented data.
+
+\subsection{Query router}
+We wrote a template-and-slot generator covering Nepali document types and romanized-Nepali queries,
+with an explicit labelling guideline. To prevent leakage, every \emph{template} is assigned to
+exactly one split by hashing, so test queries use phrasings never seen in training
+(train/val/test: 3{,}557/602/918 queries). We also wrote a 75-query hand-crafted challenge set.
+The first model misrouted ``give me a summary of $X$'' as an image request; a second round added
+30 contrasting templates. Results for \texttt{bert-base-uncased} (4 epochs, class-weighted loss)
+are in Table~\ref{tab:router}.
+
+\begin{table}[ht]
+\centering\small
+\caption{Router accuracy (\%) and macro-F1. Test = held-out templates.}
+\label{tab:router}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & Test acc. & Test F1 & Challenge acc. \\
+\midrule
+Round 1 & 91.1 & -- & 100.0 \\
+Round 2 (deployed) & \textbf{98.4} & \textbf{0.979} & 96.0 \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{``Summary'' queries: 17.5\% $\rightarrow$ 97.5\% after round 2}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Remaining errors are informative: romanized Nepali with typos, and institutional questions that
+name no document (``Who is our deputy head of department?''). Because the same authors wrote
+templates and challenge set, these numbers are an upper bound; an independent, user-written test
+set and simpler baselines (keyword rules, TF-IDF, zero-shot LLM routing, multilingual encoders) are
+part of the plan.
+
+\subsection{CLIP image--text retrieval}
+We fine-tune CLIP ViT-B/16 on Flickr30K with the standard Karpathy split (29k/1k/1k
+images)~\cite{karpathy2015} using a symmetric InfoNCE loss. A full fine-tune does not fit 16\,GB of
+unified memory, so we train only the last four transformer blocks of each encoder plus projections
+(41.6M of 149.6M parameters; batch 32; 3 epochs; 54\,min on an Apple M5). Our zero-shot numbers
+match OpenAI's published ones, which validates the evaluation code.
+
+\begin{table}[ht]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\caption{Flickr30K 1K test (Karpathy). t2i: text$\to$image, i2t: image$\to$text.}
+\label{tab:clip}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{t2i R@1/5/10} & MRR & \multicolumn{2}{c}{i2t R@1/5} \\
+\midrule
+Zero-shot & 62.1 & 85.7 & 91.9 & .725 & 82.2 & 96.6 \\
+Ours & \textbf{76.9} & \textbf{94.4} & \textbf{97.4} & \textbf{.846} & \textbf{90.7} & \textbf{99.3} \\
+v1~\cite{bhattarai2026}$^\dagger$ & 78 & 92 & 97 & .86 & -- & -- \\
+\bottomrule
+\multicolumn{7}{@{}l}{\footnotesize $^\dagger$protocol, direction and split not stated in v1.}
+\end{tabular}
+\end{table}
+
+Fine-tuning widens the gap between matching and non-matching pairs: the mean cosine margin grows
+from 0.148 to 0.207.
+
+\subsection{Audit of the v1 evaluation}
+Re-implementing v1 surfaced issues the V2 paper must state openly. (1)~v1 reports P@5\,=\,84\% for
+retrieval, which is impossible for text-to-image retrieval with one relevant image per query (the
+maximum is 20\%), so its protocol must have differed. (2)~v1 reports positive/negative cosine
+similarities of 0.82/0.42, whereas raw CLIP cosines on Flickr30K are about 0.32/0.17. (3)~Several
+described components (fusing CLIP into a single text representation, NER, skew correction, user
+authentication) are not in the released code. (4)~Engineering defects included a retired LLM
+endpoint, two LLM calls per question, newly uploaded documents being unsearchable until restart,
+and full re-indexing on every image query; all are fixed in V2. None of the v1 numbers were
+measured on personal documents, which is the gap NepDocBench fills.
+
+\section{Research Plan}
+\begin{table}[h]
+\centering\small
+\caption{Six-month plan (Dec 2026 -- May 2027).}
+\label{tab:plan}
+\begin{tabularx}{0.9\textwidth}{@{}lX@{}}
+\toprule
+Month & Milestone \\
+\midrule
+1 & End-to-end system test; router baselines and independent test set; document templates \\
+2 & Synthetic generation + re-photography; QA annotation; OCR CER/WER study \\
+3 & E1: OCR (BM25, MiniLM, BGE-M3) vs.\ OCR-free (ColPali family) vs.\ hybrid retrieval \\
+4 & E2: citation, grounding and abstention; E3: query language (en / ne / romanized) \\
+5 & E4: laptop efficiency; ablations; small user study \\
+6 & Paper writing; release of benchmark, code and models \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Our working hypotheses are: \textbf{H1} OCR-free retrieval beats OCR-based retrieval on camera
+photos but not on clean scans, because Tesseract's Devanagari errors grow with image degradation;
+\textbf{H2} hybrid retrieval beats both; \textbf{H3} evidence-checked abstention removes most
+hallucinated answers on unanswerable questions at a small coverage cost; \textbf{H4} queries in
+Nepali script are the hardest setting for every retriever, and multilingual embeddings close
+most of that gap for the OCR path.
+
+\section{Limitations and Ethics}
+Synthetic documents may not capture the full variety of real ones, so results on the real subset
+are reported separately. All released documents contain fictitious identities, and contributed
+real documents are redacted with volunteers' written consent. The current system sends text to a
+hosted LLM; a fully on-device variant is a planned extension. Router and CLIP results so far are
+on author-written or English data and do not yet speak to Nepali documents.
+
+\section{Conclusion}
+IntelliDocs-V2 moves a working personal-document assistant toward a measurable research question:
+can a laptop-scale system answer questions about Nepali--English personal documents
+\emph{correctly and verifiably}? We have rebuilt v1's components under fully specified protocols
+and identified where its evaluation fell short. The next step is NepDocBench and the OCR versus
+OCR-free study built on it.
+
+\footnotesize
+\begin{thebibliography}{99}\setlength{\itemsep}{1pt}
+\bibitem{bhattarai2026} P.~Bhattarai, S.~Baral, K.~Thapa, R.~Chaudhary. Intelli-Docs: An AI-powered personal document assistant using retrieval-augmented generation and multimodal retrieval. \emph{J. Engineering Issues and Solutions}, 5(2):131--144, 2026. doi:10.3126/joeis.v5i2.97808.
+\bibitem{asai2024} A.~Asai, Z.~Wu, Y.~Wang, A.~Sil, H.~Hajishirzi. Self-RAG: Learning to retrieve, generate, and critique through self-reflection. \emph{ICLR}, 2024.
+\bibitem{chen2024} J.~Chen et al. BGE M3-Embedding: Multi-lingual, multi-functionality, multi-granularity text embeddings through self-knowledge distillation. \emph{Findings of ACL}, 2024.
+\bibitem{conneau2020} A.~Conneau et al. Unsupervised cross-lingual representation learning at scale. \emph{ACL}, 2020.
+\bibitem{devlin2019} J.~Devlin, M.-W.~Chang, K.~Lee, K.~Toutanova. BERT: Pre-training of deep bidirectional transformers for language understanding. \emph{NAACL}, 2019.
+\bibitem{faysse2024} M.~Faysse et al. ColPali: Efficient document retrieval with vision language models. \emph{ICLR}, 2025. arXiv:2407.01449.
+\bibitem{gao2023} T.~Gao, H.~Yen, J.~Yu, D.~Chen. Enabling large language models to generate text with citations. \emph{EMNLP}, 2023.
+\bibitem{huang2022} Y.~Huang, T.~Lv, L.~Cui, Y.~Lu, F.~Wei. LayoutLMv3: Pre-training for document AI with unified text and image masking. \emph{ACM Multimedia}, 2022.
+\bibitem{karpathy2015} A.~Karpathy, L.~Fei-Fei. Deep visual-semantic alignments for generating image descriptions. \emph{CVPR}, 2015.
+\bibitem{khanuja2021} S.~Khanuja et al. MuRIL: Multilingual representations for Indian languages. arXiv:2103.10730, 2021.
+\bibitem{kim2022} G.~Kim et al. OCR-free document understanding transformer. \emph{ECCV}, 2022.
+\bibitem{lewis2020} P.~Lewis et al. Retrieval-augmented generation for knowledge-intensive NLP tasks. \emph{NeurIPS}, 2020.
+\bibitem{mathew2021} M.~Mathew, D.~Karatzas, C.~V.~Jawahar. DocVQA: A dataset for VQA on document images. \emph{WACV}, 2021.
+\bibitem{radford2021} A.~Radford et al. Learning transferable visual models from natural language supervision. \emph{ICML}, 2021.
+\bibitem{rajpurkar2018} P.~Rajpurkar, R.~Jia, P.~Liang. Know what you don't know: Unanswerable questions for SQuAD. \emph{ACL}, 2018.
+\bibitem{smith2007} R.~Smith. An overview of the Tesseract OCR engine. \emph{ICDAR}, 2007.
+\bibitem{young2014} P.~Young, A.~Lai, M.~Hodosh, J.~Hockenmaier. From image descriptions to visual denotations. \emph{TACL}, 2:67--78, 2014.
+\end{thebibliography}
+\end{document}

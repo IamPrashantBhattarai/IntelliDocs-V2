@@ -1,0 +1,13 @@
+# Keep this file in UTF-8: git and Flutter cannot read other encodings.
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+/build/
+/coverage/
+*.log
+.DS_Store
+.idea/
+android/*.hprof
