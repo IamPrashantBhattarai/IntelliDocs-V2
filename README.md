@@ -12,6 +12,7 @@ University, Purwanchal Campus. Version 1 was published as:
 > 131-144, 2026. [doi:10.3126/joeis.v5i2.97808](https://doi.org/10.3126/joeis.v5i2.97808)
 
 - [Preprint](docs/preprint/intellidocs-v2-preprint.pdf): goals, first results and research plan
+- [App guide](frontend/README.md): where things are in the app and how to find a problem
 - [Experiments](research/README.md): how to rebuild and evaluate the router and CLIP models
 
 ## 🚀 Features
@@ -93,7 +94,7 @@ Upload documents (PDFs, images) and ask natural language questions, for example:
 > ➜ _"2016-07-25 [1]"_, source: _card.png, page 1_
 
 **Known limitation:** automatic mode can send questions in Devanagari to general chat. Choose
-**Text_Extract** for Nepali questions.
+**Answers** for Nepali questions.
 
 ## 🤝 Branches and Contributing
 

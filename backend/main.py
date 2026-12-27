@@ -126,7 +126,7 @@ def upload_file(request: Request, file: UploadFile = File(...)) -> Dict[str, Any
     finally:
         temp.unlink(missing_ok=True)
     message = "File uploaded and processed successfully" if created else "This file was already uploaded"
-    return {"message": message, **describe(request, doc)}
+    return {"message": message, "already_uploaded": not created, **describe(request, doc)}
 
 
 @app.post("/api/import-cloudinary")
@@ -148,7 +148,12 @@ def process_input(request: Request, key: int, text_prompt: Optional[str] = Form(
     if model == "text_retrieval":
         result = answer_question(prompt)
         sources = [{**s, "url": absolute_url(request, s["url"])} for s in result["sources"]]
-        return {"model": model, "response": result["answer"], "sources": sources}
+        return {
+            "model": model,
+            "response": result["answer"],
+            "sources": sources,
+            "passages_only": result.get("passages_only", False),
+        }
     if model == "image_retrieval":
         results = [{**r, "url": absolute_url(request, r["url"])} for r in image_retrieval(prompt)]
         response = [r["url"] for r in results] or "No images have been uploaded yet."

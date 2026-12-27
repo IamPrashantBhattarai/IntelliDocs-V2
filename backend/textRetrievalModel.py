@@ -27,12 +27,24 @@ def cited_numbers(answer: str, total: int) -> List[int]:
     return sorted(n for n in numbers if 1 <= n <= total)
 
 
+def renumber_citations(answer: str, cited: List[int]) -> str:
+    """Number the cited passages 1, 2, 3... so the app never shows only "source 2"."""
+
+    def replace(match):
+        numbers = [int(n) for n in match.group(1).split(",")]
+        new = [cited.index(n) + 1 for n in numbers if n in cited]
+        return "".join(f"[{n}]" for n in new) or match.group(0)  # not a citation, e.g. [2024]
+
+    return CITATION.sub(replace, answer)
+
+
 def _source(number: int, hit: Dict[str, Any]) -> Dict[str, Any]:
     doc = hit["document"]
     return {
         "number": number,
         "public_id": doc["id"],
         "filename": doc["filename"],
+        "format": doc["ext"],
         "page": hit["page"],
         "url": doc["url"],
         "snippet": hit["text"][:300],
@@ -40,7 +52,10 @@ def _source(number: int, hit: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def answer_question(question: str) -> Dict[str, Any]:
-    """Return {"answer", "sources"}; sources are the passages the answer cites."""
+    """Return {"answer", "sources"}; sources are the passages the answer cites.
+
+    "passages_only" is added when no answer could be written because the Groq key is missing.
+    """
     hits = get_store().search(question)
     if not hits:
         return {"answer": "No readable documents have been uploaded yet.", "sources": []}
@@ -53,6 +68,7 @@ def answer_question(question: str) -> Dict[str, Any]:
             "answer": "No GROQ_API_KEY is set, so I cannot write an answer. "
             f"Closest passages in your documents:\n\n{passages}",
             "sources": sources[:2],
+            "passages_only": True,
         }
 
     passages = "\n\n".join(
@@ -61,7 +77,10 @@ def answer_question(question: str) -> Dict[str, Any]:
     )
     answer = chat_with_groq(PROMPT.format(passages=passages, question=question))
     cited = cited_numbers(answer, len(sources))
-    return {"answer": answer, "sources": [s for s in sources if s["number"] in cited]}
+    return {
+        "answer": renumber_citations(answer, cited),
+        "sources": [{**sources[old - 1], "number": new} for new, old in enumerate(cited, start=1)],
+    }
 
 
 if __name__ == "__main__":

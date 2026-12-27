@@ -31,6 +31,7 @@ def test_same_file_twice_is_stored_once(client):
     first = upload(client, "a.txt", b"same content")
     second = upload(client, "b.txt", b"same content")
     assert second.json()["message"] == "This file was already uploaded"
+    assert (first.json()["already_uploaded"], second.json()["already_uploaded"]) == (False, True)
     assert second.json()["public_id"] == first.json()["public_id"]
     assert len(client.get("/api/files").json()["files"]) == 1
 
@@ -123,10 +124,20 @@ def test_citation_parsing(answer, expected):
     assert textRetrievalModel.cited_numbers(answer, 4) == expected
 
 
+@pytest.mark.parametrize(
+    "answer, expected",
+    [("a [2]", "a [1]"), ("a 【4】 b [2, 4]", "a [2] b [1][2]"), ("year [2024] [2]", "year [2024] [1]"), ("none", "none")],
+)
+def test_citations_are_renumbered_from_one(answer, expected):
+    cited = textRetrievalModel.cited_numbers(answer, 4)
+    assert textRetrievalModel.renumber_citations(answer, cited) == expected
+
+
 def test_without_groq_key_documents_are_still_searchable(client):
     upload(client, "note.txt", b"Blood group O positive")
     body = ask(client, "blood group").json()
     assert "GROQ_API_KEY" in body["response"] and "O positive" in body["response"]
+    assert body["passages_only"] is True and body["sources"][0]["format"] == "txt"
 
 
 def test_question_before_any_upload(client):
