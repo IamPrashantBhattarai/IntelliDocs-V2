@@ -199,6 +199,37 @@ black and red stamps are not removed; tilted photos get a little more stray text
 stamp in `make_cards.py` was made see-through during development, because the first version hid the
 text in a way real ink does not. All numbers above, also for v1, use the corrected cards.
 
+## 4. Fake vehicle bluebooks
+
+```bash
+$PY ocr/make_bluebooks.py          # -> data/ocr_bluebooks/ (needs Google Chrome, about 1 minute)
+$PY ocr/evaluate_ocr.py --cards data/ocr_bluebooks --split dev --out runs/ocr/bluebooks/dev
+```
+
+50 invented vehicles x 2 pages (`vehicle`, `renewal`) x the same 7 photo effects = 700 images, split into dev and test
+like the cards. `ocr/draw.py` has the drawing and the effects for both document types.
+
+- **Cannot pass as real:** नमुना / SPECIMEN on every page, no emblem or government name, lot ०० on the number plate, chassis
+  numbers that start with 000, invented companies, and amounts that are not real tax rates.
+- **Where the fields come from:** public guides ([Bagmati QR guide](https://nepaliict.com/bagmati-digital-bluebook-qr-code-guide/),
+  [renewal guide](https://notarynepal.com/blog/bluebook-renewal-in-nepal)) and the zone and vehicle letters of the older
+  [number plates](https://en.wikipedia.org/wiki/Vehicle_registration_plates_of_Nepal). **We found no official blank
+  form:** the Nepali labels and the layout are ours, and must be compared with a real bluebook.
+
+First look with the OCR as it is, **dev vehicles only** (the test vehicles have not been used):
+CER 9.5, fields 76.2 (72.9-79.3), number plate 83.4. What it shows:
+
+| Field (dev) | Read exactly | Main problem |
+|---|---|---|
+| Chassis number | 25 | 0 read as O. 40 of 120 wrong ones get no warning, because only the digits are compared |
+| Engine number | 54 | 0 read as O, 5 as S, B as 8 |
+| Model | 37 | the same |
+| Amount | 57 | २३,५००.०० read as २३,५००,००: the marks are wrong more often than the digits |
+| Dates (paid, expiry) | 82, 75 | |
+| Owner, district, company | 93, 98, 96 | |
+
+The three zeros at the start of every chassis number make that field harder than on a real bluebook.
+
 ## Notes for the v2 paper
 
 - v1 Table 3 reports P@5 = 84%, which is impossible for text→image retrieval with one
