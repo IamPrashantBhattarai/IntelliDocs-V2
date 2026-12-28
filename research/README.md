@@ -149,6 +149,22 @@ What changed (`backend/photoCleanup.py`, `backend/textExtractionFromImgModel.py`
 4. **"Please check this number":** shown when fewer than two readings agree or the confidence is below 75. On the
    test people it caught 44 of 56 wrong numbers (79%), and also marked 76 of 450 right ones (17%).
 
+### District names (added after the table above)
+
+`backend/districtNames.py` compares the word after "District:", "जिल्ला:" or "कार्यालय," with the 77
+districts and fixes it when exactly one name is close. Ties (सोल्पा could be रोल्पा or डोल्पा), unreadable
+words, old districts and other common spellings stay as they were read. Test people, second and last run:
+
+| | Before | After |
+|---|---|---|
+| All important fields | 89.6 | **91.4** (95% range 89.2-93.2) |
+| District fields together | 86.2 | **91.7** |
+| Birth district, English side | 69.7 | 80.6 |
+
+48 words were fixed and none was changed to a wrong district (dev people: 58 and none). A name that was
+misread as another real district cannot be noticed. The cards take their districts from the same list, so
+the gain may be smaller on real cards.
+
 Known weaknesses: 12 wrong numbers got no warning; a number that is not found at all gives no warning either;
 black and red stamps are not removed; tilted photos get a little more stray text than before. The
 stamp in `make_cards.py` was made see-through during development, because the first version hid the

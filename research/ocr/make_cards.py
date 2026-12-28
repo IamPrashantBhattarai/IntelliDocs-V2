@@ -21,13 +21,15 @@ import json
 import random
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-from districts import DISTRICTS
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
+from districtNames import DISTRICTS  # noqa: E402
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 DEFAULT_OUT = Path(__file__).resolve().parents[1] / "data" / "ocr_cards"

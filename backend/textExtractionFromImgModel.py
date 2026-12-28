@@ -6,6 +6,7 @@ from PIL import Image
 from transformers import BlipForConditionalGeneration, BlipProcessor
 
 import config
+from districtNames import correct_districts
 from errors import NotConfiguredError
 from photoCleanup import clean_photo
 
@@ -160,4 +161,5 @@ def read_image(image):
         word["text"], is_unsure = check_number(photo, word)
         if is_unsure:
             unsure.append(word["text"])
-    return {"text": postprocess_text(join_words(words)).strip(), "unsure_numbers": unsure}
+    text = correct_districts(postprocess_text(join_words(words)))
+    return {"text": text.strip(), "unsure_numbers": unsure}

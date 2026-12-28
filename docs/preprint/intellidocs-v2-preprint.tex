@@ -58,8 +58,8 @@ two learned components of v1 and measured the OCR it depends on. A multilingual 
 Devanagari, reached 41.0\%.
 A partially fine-tuned CLIP ViT-B/16 improves Flickr30K text-to-image Recall@1 from 62.1 to 76.9
 under a fully specified protocol. On synthetic citizenship cards photographed under simulated
-real-world conditions, v1's OCR settings read only 66.0\% of key fields exactly; light correction, stamp removal
-and a second reading of long numbers raise this to 89.6\%, and the system now asks the user to
+real-world conditions, v1's OCR settings read only 66.0\% of key fields exactly; light correction, stamp removal,
+a second reading of long numbers and matching district names against the official list raise this to 91.4\%, and the system now asks the user to
 check numbers it could not read reliably. We also report an audit of v1's evaluation and outline the
 experimental plan for the full study.
 \end{abstract}
@@ -184,7 +184,7 @@ on unseen phrasings rather than unseen sentences (Sec.~\ref{sec:prelim}).
 \textbf{OCR-based path.} Pages are read with Tesseract (\texttt{eng+hin+nep}), chunked and embedded.
 V1 applied an English spellchecker to OCR output, which corrupted names and all Devanagari text
 (e.g.\ the name \emph{Kumari} became \emph{kumasi}); V2 disables it by default. V2 also corrects uneven
-light, removes coloured stamps and reads long numbers a second time (Sec.~\ref{sec:ocr}). Tesseract still
+light, removes coloured stamps, reads long numbers a second time and corrects district names (Sec.~\ref{sec:ocr}). Tesseract still
 makes script-level errors, e.g.\ reading {\deva नागरिकता} (citizenship) as {\deva नागरकिता}, which
 motivates both multilingual embeddings (BGE-M3) and a hybrid with lexical BM25 matching.
 
@@ -311,12 +311,14 @@ of the citizenship number.
 V1 raised the contrast and applied one fixed black/white threshold. This turned dark photos black
 and, over all conditions, was worse than giving Tesseract the untouched photo
 (66.0\% vs.\ 70.2\% of fields). We measure v1 without its English spellchecker, which would only lower
-its scores on names and Nepali text. V2 makes three changes, each developed on the development group only:
+its scores on names and Nepali text. V2 makes four changes, each developed on the development group only:
 (1)~\emph{light correction} divides every pixel by the brightness of the paper around it;
 (2)~\emph{stamp removal} erases blue and purple ink, recognised by its ratio of green to blue
 absorption, and is kept only if at least as many words remain readable, which protects blue
 handwriting; (3)~\emph{number re-reading} straightens the photo, cuts out each long number, reads it twice more with only
-digits allowed, and keeps the most confident reading.
+digits allowed, and keeps the most confident reading; (4)~\emph{district correction} compares the word after a
+district label with Nepal's 77 district names, an idea also used by Mero Nagarikta~\cite{dhakal2024}, and replaces
+it only when exactly one name is close. Ties, unreadable words and known older names or spellings are left as read.
 
 \begin{table}[ht]
 \centering\small
@@ -329,22 +331,26 @@ number: \% read exactly.}
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
 Condition & v1 & V2 & v1 & V2 & v1 & V2 \\
 \midrule
-Clean & 2.1 & \textbf{1.4} & 92.5 & \textbf{96.1} & 78 & \textbf{100} \\
-Tilt & \textbf{3.9} & 5.0 & 87.3 & \textbf{93.0} & 68 & \textbf{94} \\
-Blur & 10.5 & \textbf{4.7} & 79.5 & \textbf{93.2} & 84 & \textbf{96} \\
-Glare & 6.5 & \textbf{5.6} & 83.9 & \textbf{86.2} & 74 & \textbf{98} \\
-Dark & 62.8 & \textbf{1.5} & 28.8 & \textbf{93.0} & 42 & \textbf{90} \\
-Stamp & 10.2 & \textbf{2.6} & 69.6 & \textbf{88.3} & 2 & \textbf{76} \\
-Mixed & 64.3 & \textbf{16.3} & 20.3 & \textbf{77.4} & 2 & \textbf{32} \\
+Clean & 2.1 & \textbf{1.4} & 92.5 & \textbf{97.4} & 78 & \textbf{100} \\
+Tilt & \textbf{3.9} & 4.9 & 87.3 & \textbf{94.0} & 68 & \textbf{94} \\
+Blur & 10.5 & \textbf{4.7} & 79.5 & \textbf{94.0} & 84 & \textbf{96} \\
+Glare & 6.5 & \textbf{5.6} & 83.9 & \textbf{88.6} & 74 & \textbf{98} \\
+Dark & 62.8 & \textbf{1.5} & 28.8 & \textbf{95.3} & 42 & \textbf{90} \\
+Stamp & 10.2 & \textbf{2.6} & 69.6 & \textbf{89.9} & 2 & \textbf{76} \\
+Mixed & 64.3 & \textbf{16.2} & 20.3 & \textbf{80.5} & 2 & \textbf{32} \\
 \midrule
-All & 22.9 & \textbf{5.3} & 66.0 & \textbf{89.6} & 50.0 & \textbf{83.7} \\
-\quad 95\% interval & 21.9--23.9 & 4.7--6.0 & 63.7--68.3 & 87.2--91.8 & & \\
+All & 22.9 & \textbf{5.3} & 66.0 & \textbf{91.4} & 50.0 & \textbf{83.7} \\
+\quad 95\% interval & 21.9--23.9 & 4.7--6.0 & 63.7--68.3 & 89.2--93.2 & & \\
 \bottomrule
 \multicolumn{7}{@{}l}{\footnotesize Intervals: bootstrap over the 25 test people.}
 \end{tabular}
 \end{table}
 
-The new pipeline was run on the test group once (Table~\ref{tab:ocr}). Because the ``All'' row depends on our
+The pipeline was run on the test group twice: once with changes 1--3, which read 89.6\% of fields
+exactly, and once after adding district correction, which gives the V2 numbers in Table~\ref{tab:ocr}. The last step
+raises district fields from 86.2\% to 91.7\%; it fixed 48 words and changed none to a wrong district. The synthetic
+cards take their districts from the same list, so the gain may be smaller on real cards, and a
+name misread as another real district goes unnoticed. Because the ``All'' row depends on our
 mix of conditions, the separate rows are more informative. The remaining errors can be silent, so the
 application shows ``Please check this number'' when fewer than two readings agree or the best one has
 low confidence. On the test group this flags 44 of 56 wrong long numbers (79\%) at the cost of flagging 76 of 450
