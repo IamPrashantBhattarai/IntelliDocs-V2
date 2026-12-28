@@ -59,7 +59,7 @@ Devanagari, reached 41.0\%.
 A partially fine-tuned CLIP ViT-B/16 improves Flickr30K text-to-image Recall@1 from 62.1 to 76.9
 under a fully specified protocol. On synthetic citizenship cards photographed under simulated
 real-world conditions, v1's OCR settings read only 66.0\% of key fields exactly; light correction, stamp removal,
-a second reading of long numbers and matching district names against the official list raise this to 91.4\%, and the system now asks the user to
+a second reading of numbers and matching district names against the official list raise this to 91.7\%, and the system now asks the user to
 check numbers it could not read reliably. We also report an audit of v1's evaluation and outline the
 experimental plan for the full study.
 \end{abstract}
@@ -184,7 +184,7 @@ on unseen phrasings rather than unseen sentences (Sec.~\ref{sec:prelim}).
 \textbf{OCR-based path.} Pages are read with Tesseract (\texttt{eng+hin+nep}), chunked and embedded.
 V1 applied an English spellchecker to OCR output, which corrupted names and all Devanagari text
 (e.g.\ the name \emph{Kumari} became \emph{kumasi}); V2 disables it by default. V2 also corrects uneven
-light, removes coloured stamps, reads long numbers a second time and corrects district names (Sec.~\ref{sec:ocr}). Tesseract still
+light, removes coloured stamps, reads numbers a second time and corrects district names (Sec.~\ref{sec:ocr}). Tesseract still
 makes script-level errors, e.g.\ reading {\deva नागरिकता} (citizenship) as {\deva नागरकिता}, which
 motivates both multilingual embeddings (BGE-M3) and a hybrid with lexical BM25 matching.
 
@@ -287,6 +287,7 @@ Round 2: BERT, no Devanagari data & 80.7 & 98.4 & 41.0 & 60.0 & \textbf{96.0} & 
 TF-IDF + logistic regression & 90.1 & 93.5 & 89.4 & 95.3 & 85.3 & 83.3 & 80.0 \\
 BERT (English), new data & 89.4 & 99.5 & 67.4 & 97.7 & \textbf{96.0} & 83.3 & 90.0 \\
 mBERT & 91.0 & 91.3 & 84.1 & 96.5 & 90.7 & 90.0 & 90.0 \\
+XLM-R & 95.8 & 99.3 & 97.6 & 93.2 & \textbf{96.0} & 96.7 & 86.7 \\
 MuRIL (deployed) & \textbf{99.1} & \textbf{99.6} & \textbf{99.1} & \textbf{99.1} & \textbf{96.0} & \textbf{100.0} & \textbf{100.0} \\
 \bottomrule
 \end{tabular}
@@ -294,10 +295,11 @@ MuRIL (deployed) & \textbf{99.1} & \textbf{99.6} & \textbf{99.1} & \textbf{99.1}
 
 Table~\ref{tab:router} shows that training data alone is not enough: with the same data, the English encoder reaches
 67.4\% on Devanagari and is beaten there by a character $n$-gram baseline, while MuRIL, pre-trained on
-South Asian languages and their romanized forms, reaches 99.1\%. These numbers are likely optimistic. The same
+South Asian languages and their romanized forms, reaches 99.1\%. XLM-R comes second by validation score and
+reaches 97.6\% on Devanagari, but on romanized Nepali (93.2\%) it falls below the $n$-gram baseline (95.3\%). These numbers are likely optimistic. The same
 authors wrote the templates and both challenge sets, the Nepali challenge set is small, and the
-validation split contains no romanized document questions. An independent, user-written test set,
-an XLM-R comparison and repeated runs are part of the plan.
+validation split contains no romanized document questions. An independent, user-written test set
+and repeated runs are part of the plan.
 
 \subsection{Reading citizenship cards}\label{sec:ocr}
 A misread digit on an identity document looks as plausible as a correct one, so we measure what
@@ -316,9 +318,12 @@ its scores on names and Nepali text. V2 makes four changes, each developed on th
 (2)~\emph{stamp removal} erases blue and purple ink, recognised by its ratio of green to blue
 absorption, and is kept only if at least as many words remain readable, which protects blue
 handwriting; (3)~\emph{number re-reading} straightens the photo, cuts out each long number, reads it twice more with only
-digits allowed, and keeps the most confident reading; (4)~\emph{district correction} compares the word after a
+digits allowed, and keeps the most confident reading; numbers that contain other characters, such as amounts,
+are only compared and never rewritten; (4)~\emph{district correction} compares the word after a
 district label with Nepal's 77 district names, an idea also used by Mero Nagarikta~\cite{dhakal2024}, and replaces
-it only when exactly one name is close. Ties, unreadable words and known older names or spellings are left as read.
+it only when exactly one name is close. Ties, unreadable words and known older names or spellings are left as read. Short numbers (wards, days, months, years) are checked as well, with one rule per script: a misread
+Latin-digit number is replaced by a confident reading of the number alone, while a Devanagari one is never replaced but
+compared with a second reading of its whole line.
 
 \begin{table}[ht]
 \centering\small
@@ -331,30 +336,33 @@ number: \% read exactly.}
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
 Condition & v1 & V2 & v1 & V2 & v1 & V2 \\
 \midrule
-Clean & 2.1 & \textbf{1.4} & 92.5 & \textbf{97.4} & 78 & \textbf{100} \\
-Tilt & \textbf{3.9} & 4.9 & 87.3 & \textbf{94.0} & 68 & \textbf{94} \\
-Blur & 10.5 & \textbf{4.7} & 79.5 & \textbf{94.0} & 84 & \textbf{96} \\
-Glare & 6.5 & \textbf{5.6} & 83.9 & \textbf{88.6} & 74 & \textbf{98} \\
-Dark & 62.8 & \textbf{1.5} & 28.8 & \textbf{95.3} & 42 & \textbf{90} \\
-Stamp & 10.2 & \textbf{2.6} & 69.6 & \textbf{89.9} & 2 & \textbf{76} \\
-Mixed & 64.3 & \textbf{16.2} & 20.3 & \textbf{80.5} & 2 & \textbf{32} \\
+Clean & 2.1 & \textbf{1.4} & 92.5 & \textbf{97.4} & 78 & \textbf{98} \\
+Tilt & \textbf{3.9} & 4.9 & 87.3 & \textbf{94.5} & 68 & \textbf{94} \\
+Blur & 10.5 & \textbf{4.7} & 79.5 & \textbf{93.8} & 84 & \textbf{94} \\
+Glare & 6.5 & \textbf{5.5} & 83.9 & \textbf{88.8} & 74 & \textbf{96} \\
+Dark & 62.8 & \textbf{1.5} & 28.8 & \textbf{95.6} & 42 & \textbf{90} \\
+Stamp & 10.2 & \textbf{2.6} & 69.6 & \textbf{90.9} & 2 & \textbf{76} \\
+Mixed & 64.3 & \textbf{16.3} & 20.3 & \textbf{80.8} & 2 & \textbf{30} \\
 \midrule
-All & 22.9 & \textbf{5.3} & 66.0 & \textbf{91.4} & 50.0 & \textbf{83.7} \\
-\quad 95\% interval & 21.9--23.9 & 4.7--6.0 & 63.7--68.3 & 89.2--93.2 & & \\
+All & 22.9 & \textbf{5.3} & 66.0 & \textbf{91.7} & 50.0 & \textbf{82.6} \\
+\quad 95\% interval & 21.9--23.9 & 4.7--5.9 & 63.7--68.3 & 89.7--93.4 & & \\
 \bottomrule
 \multicolumn{7}{@{}l}{\footnotesize Intervals: bootstrap over the 25 test people.}
 \end{tabular}
 \end{table}
 
-The pipeline was run on the test group twice: once with changes 1--3, which read 89.6\% of fields
-exactly, and once after adding district correction, which gives the V2 numbers in Table~\ref{tab:ocr}. The last step
+The pipeline was run on the test group three times: with changes 1--3 for long numbers only (89.6\% of fields exact),
+after adding district correction (91.4\%), and after adding short numbers and the rule for other
+characters, which gives the V2 numbers in Table~\ref{tab:ocr}. That last rule lowered the
+citizenship number from 83.7\% to 82.6\%, mostly because some numbers with stray letters are no longer repaired. District correction
 raises district fields from 86.2\% to 91.7\%; it fixed 48 words and changed none to a wrong district. The synthetic
 cards take their districts from the same list, so the gain may be smaller on real cards, and a
 name misread as another real district goes unnoticed. Because the ``All'' row depends on our
 mix of conditions, the separate rows are more informative. The remaining errors can be silent, so the
 application shows ``Please check this number'' when fewer than two readings agree or the best one has
-low confidence. On the test group this flags 44 of 56 wrong long numbers (79\%) at the cost of flagging 76 of 450
-correct ones (17\%). Twelve wrong numbers pass unnoticed, and a number that is not found at all raises
+low confidence. On the test group this flags 43 of 59 wrong long numbers (73\%) at the cost of flagging 73 of 445
+correct ones (16\%). Of 1,575 short numbers, 1,484 are read correctly, 46 more than before the check; 25 of the 30 misread as another
+number are flagged, as are 8\% of the correct ones, and 61 are missing or read as letters. Sixteen wrong long numbers pass unnoticed, and a number that is not found at all raises
 no warning; closing this gap is a goal of the verifier in Sec.~\ref{sec:verify}.
 
 \subsection{CLIP image--text retrieval}

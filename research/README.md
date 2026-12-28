@@ -44,9 +44,11 @@ mkdir -p ../backend/models/fine_tuned_model && cp runs/router/muril_model/* ../b
   | TF-IDF baseline | 90.1 | 93.5 / 89.4 / 95.3 | 85.3 / 83.3 / 80.0 |
   | bert-base-uncased, new data | 89.4 | 99.5 / 67.4 / 97.7 | 96.0 / 83.3 / 90.0 |
   | mBERT | 91.0 | 91.3 / 84.1 / 96.5 | 90.7 / 90.0 / 90.0 |
+  | XLM-R (base) | 95.8 | 99.3 / 97.6 / 93.2 | 96.0 / 96.7 / 86.7 |
   | **MuRIL (deployed)** | **99.1** | **99.6 / 99.1 / 99.1** | **96.0 / 100 / 100** |
 
-  XLM-R is still being trained. The validation set has no romanized document questions, an
+  XLM-R is second by validation score, so MuRIL stays. Its weak side is Nepali typed with English letters, where
+  even the TF-IDF baseline does better on the test templates. The validation set has no romanized document questions, an
   effect of splitting by template.
 - **Round 2:** round 1 misrouted "give me a summary of X" (held-out template) as an
   image request. Round 2 adds 20 summary/overview templates and 10 contrasting
@@ -189,7 +191,7 @@ English side). This was the third run on the test people. It adds about half a s
 **A mistake that this fixed:** reading long numbers again allowed only digits, which turned 1,500.00 into 150000 and
 PA1234567 into 1234567. Such numbers now keep their text and are only compared. The cards have no amounts, so
 the scores did not show it; `backend/tests/test_number_checks.py` does. The price: some card numbers with
-two wrong characters are no longer repaired. All important fields: 91.4 -> 91.7 (89.7-93.4), citizenship number:
+stray letters (0Q-73-39-85435) are no longer repaired. All important fields: 91.4 -> 91.7 (89.7-93.4), citizenship number:
 83.7 -> **82.6** (4 numbers lost, all 4 with a warning). Warnings on long numbers: 43 of 59 wrong and 73 of 445 right ones.
 
 Known weaknesses: 16 wrong long numbers got no warning; a number that is not found at all gives no warning either;
