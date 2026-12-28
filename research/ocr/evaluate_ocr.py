@@ -9,6 +9,7 @@ Scores:
   WER     the same, counted in words
   fields  share of important fields (names, numbers, dates, districts) that are in the OCR text
           exactly as printed. One wrong letter makes the field wrong.
+  short   wards, days, months and years: how many are right, and how many wrong ones the app warns about
 
 Characters are Unicode code points, so a Nepali letter and its vowel sign count as two.
 Writes runs/ocr/<method>.jsonl (the text read from every image) and <method>_scores.json.
@@ -112,6 +113,55 @@ def check_fields(fields, text):
     return result
 
 
+def find_short_numbers(words):
+    """[(field, position)] of the wards, days, months and years among the words of a card."""
+    found, wards = [], iter(("birth_ward", "home_ward"))
+    labels = {"साल:": "birth_year", "Year:": "birth_year", "महिना:": "birth_month", "गते:": "birth_day", "Day:": "birth_day"}
+    for i, word in enumerate(words[:-1]):
+        if word in ("नं.:", "No.:") and words[i - 1] in ("वडा", "Ward"):
+            found.append((next(wards), i + 1))
+        elif word in labels:
+            found.append((labels[word], i + 1))
+    return found
+
+
+def match_words(truth, found):
+    """{position in truth: position in found}, so that the matched words are as similar as possible."""
+    def difference(a, b):
+        return 1.6 * edit_distance(a, b) / max(len(a), len(b))  # above 1.0 two gaps can be cheaper
+
+    cost = [[float(j) for j in range(len(found) + 1)]]
+    for i, a in enumerate(truth, start=1):
+        row = [float(i)]
+        for j, b in enumerate(found, start=1):
+            row.append(min(cost[i - 1][j - 1] + difference(a, b), cost[i - 1][j] + 1, row[j - 1] + 1))
+        cost.append(row)
+    i, j, pairs = len(truth), len(found), {}
+    while i and j:
+        if abs(cost[i][j] - cost[i - 1][j - 1] - difference(truth[i - 1], found[j - 1])) < 1e-9:
+            i, j = i - 1, j - 1
+            pairs[i] = j
+        elif abs(cost[i][j] - cost[i - 1][j] - 1) < 1e-9:
+            i -= 1
+        else:
+            j -= 1
+    return pairs
+
+
+def check_short_numbers(truth, found, unsure):
+    """{field: [read right, app warns]}. ५ and 5 count as the same digit."""
+    def simple(word):
+        return word.strip(".,:;|।()").translate(LATIN_DIGITS)
+
+    truth, found = truth.split(), found.split()
+    pairs, unsure = match_words(truth, found), {simple(u) for u in unsure}
+    result = {}
+    for field, i in find_short_numbers(truth):
+        word = simple(found[pairs[i]]) if i in pairs else ""
+        result[field] = [word == simple(truth[i]), word in unsure]
+    return result
+
+
 def score_image(job):
     card, folder, method = job
     reading = METHODS[method](Path(folder) / card["file"])
@@ -123,6 +173,7 @@ def score_image(job):
         "char_errors": edit_distance(truth, found), "chars": len(truth),
         "word_errors": edit_distance(truth.split(), found.split()), "words": len(truth.split()),
         "fields": check_fields(card["fields"], found),
+        "short_numbers": check_short_numbers(truth, found, reading["unsure_numbers"]),
         # Tesseract sometimes writes ५ as 5. For a number that is a smaller mistake than a wrong digit.
         "number_any_script": count_whole(card["fields"]["number"].translate(LATIN_DIGITS), found.translate(LATIN_DIGITS)) > 0,
     }
@@ -137,6 +188,13 @@ def summarize(results):
         "fields": 100 * sum(checks) / len(checks),
         "number_any_script": 100 * sum(r["number_any_script"] for r in results) / len(results),
     }
+
+
+def summarize_short_numbers(results):
+    checks = [check for r in results for check in r["short_numbers"].values()]
+    return {"total": len(checks), "wrong": sum(not right for right, _ in checks),
+            "wrong_with_warning": sum(warned and not right for right, warned in checks),
+            "right_with_warning": sum(warned and right for right, warned in checks)}
 
 
 def person_range(results, score, rounds=1000):
@@ -171,6 +229,7 @@ def make_report(results):
                 if checks:
                     by_field[f"{side} {field}"] = 100 * sum(checks) / len(checks)
         report[split] = {"scores": {name: summarize(group) for name, group in groups.items()}, "by_field": by_field,
+                         "short_numbers": {side: summarize_short_numbers([r for r in part if r["side"] == side]) for side in ("front", "back")},
                          "range_95": {score: person_range(part, score) for score in ("cer", "fields")}}
     return report
 
@@ -201,6 +260,9 @@ def main():
         print(f"{'':34}{'images':>7}{'CER':>7}{'WER':>7}{'fields':>8}{'number*':>9}")
         for name, s in part["scores"].items():
             print(f"{name:34}{s['images']:7}{s['cer']:7.1f}{s['wer']:7.1f}{s['fields']:8.1f}{s['number_any_script']:9.1f}")
+        for side, s in part["short_numbers"].items():
+            print(f"short numbers, {side}: {s['total'] - s['wrong']} of {s['total']} right; warning on {s['wrong_with_warning']} of "
+                  f"{s['wrong']} wrong and {s['right_with_warning']} right ones")
         print("fields:", ", ".join(f"{k} {v:.0f}" for k, v in part["by_field"].items()))
     print("\n* the whole citizenship number is right, whichever digits (५ or 5) it is written in")
 

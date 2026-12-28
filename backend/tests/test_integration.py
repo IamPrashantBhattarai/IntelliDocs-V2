@@ -62,6 +62,15 @@ def test_blue_handwriting_is_not_removed_as_a_stamp():
     assert "Sita Sharma" in read_image(photo)["text"]
 
 
+def test_amounts_keep_their_marks():
+    from textExtractionFromImgModel import read_image
+
+    photo, lines = Image.new("RGB", (1100, 330), "white"), ["Balance: 1,500.00", "Total: 12,34,567.50", "Fee paid 1,250"]
+    for i, line in enumerate(lines):
+        ImageDraw.Draw(photo).text((50, 40 + i * 90), line, fill="black", font=ImageFont.load_default(size=44))
+    assert read_image(photo) == {"text": "\n".join(lines), "unsure_numbers": []}
+
+
 def test_photo_without_text():
     from textExtractionFromImgModel import read_image
 

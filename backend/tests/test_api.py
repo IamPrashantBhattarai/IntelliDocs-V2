@@ -151,6 +151,35 @@ def test_answer_with_a_hard_to_read_number_asks_for_a_check(client, llm, monkeyp
     assert ask(client, "citizenship no").json()["numbers_to_check"] == expected
 
 
+@pytest.mark.parametrize(
+    "answer, expected",
+    [
+        ("जन्म मिति २०१४/११/२० हो [1]।", ["२०"]),  # only the day was hard to read
+        ("Born on 2014-11-20 [1].", ["20"]),
+        ("Ward 8 [1].", ["8"]),  # printed as ०८
+        ("The fee is 1,250 [1].", ["1,250"]),
+        ("Number 00-20-34-00688 [1].", []),  # 20 is only a part of this number
+        ("Born in 2014, month 11 [1].", []),
+    ],
+)
+def test_short_unsure_numbers(client, llm, monkeypatch, answer, expected):
+    scan = {"text": "मिति २०१४ ११ २० वडा ०८ fee 1,250", "unsure_numbers": ["२०", "०८", "1,250"]}
+    monkeypatch.setattr(documentStore, "read_image", lambda image: scan)
+    upload(client, "card.png", png())
+    llm.reply = answer
+    assert ask(client, "जन्म मिति").json()["numbers_to_check"] == expected
+
+
+def test_short_unsure_number_of_another_document_is_ignored():
+    def hit(unsure):
+        return {"page": 1, "document": {"pages": [{"page": 1, "unsure_numbers": unsure}]}}
+
+    hits = [hit([]), hit(["11", "00-23-52-47597"])]
+    assert textRetrievalModel.numbers_to_check("Ward 11 [1].", hits, cited=[1]) == []
+    assert textRetrievalModel.numbers_to_check("Ward 11 [2].", hits, cited=[2]) == ["11"]
+    assert textRetrievalModel.numbers_to_check("It is 00-23-52-47597 [1].", hits, cited=[1]) == ["00-23-52-47597"]
+
+
 def test_without_groq_key_documents_are_still_searchable(client):
     upload(client, "note.txt", b"Blood group O positive")
     body = ask(client, "blood group").json()

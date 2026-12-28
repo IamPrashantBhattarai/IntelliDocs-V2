@@ -165,7 +165,34 @@ words, old districts and other common spellings stay as they were read. Test peo
 misread as another real district cannot be noticed. The cards take their districts from the same list, so
 the gain may be smaller on real cards.
 
-Known weaknesses: 12 wrong numbers got no warning; a number that is not found at all gives no warning either;
+### Short numbers and amounts (added after the district names)
+
+Wards, days, months and years are now read again too. The two scripts go wrong in different ways, so each
+has its own rule (`check_short_number` in `backend/textExtractionFromImgModel.py`):
+
+- **English:** the page reading often takes 1 for 4 (1986 -> 4986). Reading only the number is better, so it replaces
+  the first reading when it has the same length, at least two digits and a confidence of 90.
+- **Nepali:** a short number alone often loses its १, so nothing is replaced. The whole line is read again in Nepali
+  only, and the app warns when it disagrees, or when the number alone disagrees with a confidence of 95.
+
+| Short numbers, 25 test people | Before | After |
+|---|---|---|
+| Right, English side (700) | 630 | **676** |
+| Right, Nepali side (875) | 808 | 808 |
+| Misread as another number, and the app warns | 0 | **25 of 30** |
+| Not found, or read as letters: no warning possible | | 61 |
+| Right, but the app warns anyway | 0 | 117 of 1484 (8%) |
+
+No short number that was right became wrong. The rules were chosen on the dev people (102 -> 41 wrong on the
+English side). This was the third run on the test people. It adds about half a second per photo.
+
+**A mistake that this fixed:** reading long numbers again allowed only digits, which turned 1,500.00 into 150000 and
+PA1234567 into 1234567. Such numbers now keep their text and are only compared. The cards have no amounts, so
+the scores did not show it; `backend/tests/test_number_checks.py` does. The price: some card numbers with
+two wrong characters are no longer repaired. All important fields: 91.4 -> 91.7 (89.7-93.4), citizenship number:
+83.7 -> **82.6** (4 numbers lost, all 4 with a warning). Warnings on long numbers: 43 of 59 wrong and 73 of 445 right ones.
+
+Known weaknesses: 16 wrong long numbers got no warning; a number that is not found at all gives no warning either;
 black and red stamps are not removed; tilted photos get a little more stray text than before. The
 stamp in `make_cards.py` was made see-through during development, because the first version hid the
 text in a way real ink does not. All numbers above, also for v1, use the corrected cards.

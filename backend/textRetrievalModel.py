@@ -1,11 +1,12 @@
 """Question answering over the uploaded documents: find passages, then ask the LLM."""
 import re
 import unicodedata
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Set
 
 import config
 from documentStore import get_store
 from freewillModel import chat_with_groq
+from textExtractionFromImgModel import MIN_DIGITS
 
 PROMPT = """Answer the question using only the numbered passages from the user's documents.
 - Reply in the language of the question, briefly and exactly; copy names, numbers and dates as written.
@@ -44,19 +45,35 @@ def _same_digits(number: str) -> str:
     return "".join(str(unicodedata.digit(c)) for c in number if c.isdigit())
 
 
-def numbers_to_check(text: str, hits: List[Dict[str, Any]]) -> List[str]:
-    """Numbers in the text that OCR was not sure about, so the app can ask the user to check them."""
-    unsure = {
+def _unsure_numbers(hits: List[Dict[str, Any]]) -> Set[str]:
+    return {
         _same_digits(number)
         for hit in hits
         for page in hit["document"]["pages"]
         if page["page"] == hit["page"]
         for number in page.get("unsure_numbers", [])
     }
+
+
+def numbers_to_check(text: str, hits: List[Dict[str, Any]], cited: Optional[List[int]] = None) -> List[str]:
+    """Numbers in the text that OCR was not sure about, so the app can ask the user to check them.
+
+    A short number such as 11 stands in many documents, so it only counts when it comes from a
+    cited passage. cited has the numbers of these passages; None means all of them.
+    """
+    long = {n for n in _unsure_numbers(hits) if len(n) >= MIN_DIGITS}
+    used = hits if cited is None else [hits[n - 1] for n in cited]
+    short = {n.lstrip("0") for n in _unsure_numbers(used) if len(n) < MIN_DIGITS}
+    found = []
     # "00 - 23" can be one number or two, so look at the whole group and at its parts.
-    groups = re.findall(r"\d[\d /.-]*\d", CITATION.sub("\n", text))
-    found = [number for group in groups for number in (group, *group.split())]
-    return list(dict.fromkeys(n for n in found if _same_digits(n) in unsure))
+    for group in re.findall(r"\d(?:[\d /.,-]*\d)?", CITATION.sub("\n", text)):
+        found += [n for n in (group, *group.split()) if _same_digits(n) in long]
+        for number in group.split():
+            # The day in 2014/11/30 can be unsure, but 34 in 00-54-34-00688 is not a number of its own.
+            is_date = len(_same_digits(number)) <= 8
+            parts = [p.strip(",") for p in (number, *(re.split("[/.-]", number) if is_date else []))]
+            found += [p for p in parts if _same_digits(p) and _same_digits(p).lstrip("0") in short]
+    return list(dict.fromkeys(found))
 
 
 def _source(number: int, hit: Dict[str, Any]) -> Dict[str, Any]:
@@ -103,7 +120,7 @@ def answer_question(question: str) -> Dict[str, Any]:
     return {
         "answer": renumber_citations(answer, cited),
         "sources": [{**sources[old - 1], "number": new} for new, old in enumerate(cited, start=1)],
-        "numbers_to_check": numbers_to_check(answer, hits),
+        "numbers_to_check": numbers_to_check(answer, hits, cited or None),
     }
 
 

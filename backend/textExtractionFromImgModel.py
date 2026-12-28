@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from functools import lru_cache
 
 import pytesseract
@@ -16,9 +17,14 @@ if config.TESSERACT_CMD:
 BLIP_MODEL = "Salesforce/blip-image-captioning-large"
 _LATIN_WORD = re.compile(r"^[A-Za-z]+$")
 _ONLY_DIGITS = re.compile(r"^[0-9०-९/-]+$")
-MIN_DIGITS = 6  # shorter numbers, such as a ward or a year, are not read again
-SURE_CONFIDENCE = 75  # below this the user is asked to check the number
-MAX_NUMBERS = 20  # per page, so a bank statement does not take minutes
+_SHORT_NUMBER = re.compile(r"^[0-9०-९]+([.,][0-9०-९]+)*$")
+_LIKE_A_DIGIT = "SsOoIlZzBg"  # letters that Tesseract writes instead of 5, 0, 1, 2, 8 and 9
+_MARKS = ".,:;|।()"  # often stand right before or after a number
+MIN_DIGITS = 6  # a number with fewer digits is a short number
+SURE_CONFIDENCE = 75  # below this the user is asked to check a long number
+SURE_TO_REPLACE = 90  # needed before a new reading replaces a short English number
+VERY_SURE = 95  # Tesseract almost never gives more than 96
+MAX_NUMBERS = 20  # long and short each, per page, so a bank statement does not take minutes
 
 
 @lru_cache(maxsize=1)
@@ -112,39 +118,153 @@ def read_page(image):
     return photo, words
 
 
-# ---- long numbers: a wrong digit is easy to miss, so these are read again ---------------------
+# ---- numbers: a wrong digit is easy to miss, so these are read again --------------------------
+
+
+def count_digits(text):
+    return len(re.findall(r"[0-9०-९]", text))
+
+
+def only_digits(text):
+    """The digits as 0-9 without any marks, so १,५०० and 1500 are the same."""
+    return "".join(str(unicodedata.digit(c)) for c in text if c.isdigit())
 
 
 def is_long_number(text):
-    return len(re.findall(r"[0-9०-९]", text)) >= MIN_DIGITS
+    return count_digits(text) >= MIN_DIGITS
+
+
+def is_short_number(text):
+    """A ward, day, year or small amount. Words such as A4 and 2nd are not numbers."""
+    return bool(_SHORT_NUMBER.match(text.strip(_MARKS))) and not is_long_number(text)
+
+
+def is_plain_number(text):
+    """True when only digits, - and / belong in it, as in a card number or a date.
+
+    One wrong character is allowed, as in 00-08-77-S1531 or २०५२|०५/२४. It is False for 1,500.00,
+    +977-9800000000 and PA1234567, where the other characters belong to the number.
+    """
+    text = text.strip(_MARKS)
+    others = re.sub("[0-9०-९/-]", "", text)
+    if not others:
+        return True
+    is_mistake = others in _LIKE_A_DIGIT or not (others.isalnum() or others in "+,")
+    return len(others) == 1 and is_mistake and bool(re.search("[0-9०-९][/-][0-9०-९]", text))
+
+
+def is_nepali(text):
+    return len(re.findall("[०-९]", text)) > len(re.findall("[0-9]", text))
+
+
+def cut_out(photo, box, side, above):
+    left, top, width, height = box
+    return photo.crop((max(0, left - side), max(0, top - above),
+                       min(photo.width, left + width + side), min(photo.height, top + height + above)))
 
 
 def read_number_again(photo, word, space):
-    """Cut out one number, with some space around it, and allow only digits, - and /."""
-    left, top, width, height = word["box"]
-    size = min(height, 60)
-    side, above = int(size * 0.5), int(size * space)
-    cut = photo.crop((max(0, left - side), max(0, top - above),
-                      min(photo.width, left + width + side), min(photo.height, top + height + above)))
-    nepali = len(re.findall("[०-९]", word["text"])) > len(re.findall("[0-9]", word["text"]))
-    languages, digits = ("nep", "०१२३४५६७८९") if nepali else ("eng", "0123456789")
-    parts = read_words(cut, languages, page_mode=7, only=digits + "-/")
+    """Cut out one number, with some space around it. In a plain number only digits, - and / are allowed."""
+    size = min(word["box"][3], 60)
+    cut = cut_out(photo, word["box"], int(size * 0.5), int(size * space))
+    languages, digits = ("nep", "०१२३४५६७८९") if is_nepali(word["text"]) else ("eng", "0123456789")
+    only = digits + "-/" if is_plain_number(word["text"]) else ""
+    parts = read_words(cut, languages, page_mode=7, only=only)
     return {
         "text": "".join(p["text"] for p in parts).strip("-/"),
         "confidence": min((p["confidence"] for p in parts), default=0),
     }
 
 
+def check_marked_number(photo, word):
+    """Compare the digits of 1,500.00 or PA1234567 with a second reading. The text is never changed,
+    because losing a point would turn 1,500.00 into 150000. Returns True if it needs a check."""
+    again = [read_number_again(photo, word, space) for space in (0.25, 0.6)]
+    same = [r["confidence"] for r in again if only_digits(r["text"]) == only_digits(word["text"])]
+    return not same or max(word["confidence"], *same) < SURE_CONFIDENCE
+
+
 def check_number(photo, word):
-    """Read a number three times. Returns (the most confident reading, True if it needs a check)."""
-    readings = [word] if _ONLY_DIGITS.match(word["text"]) else []
+    """Read a long number three times. Returns (the best reading, True if it needs a check)."""
+    if not is_plain_number(word["text"]):
+        return word["text"], check_marked_number(photo, word)
+    text = word["text"].rstrip(_MARKS)
+    readings = [{**word, "text": text}] if _ONLY_DIGITS.match(text) else []
     readings += [read_number_again(photo, word, space) for space in (0.25, 0.6)]
     readings = [r for r in readings if is_long_number(r["text"])]
     if not readings:
         return word["text"], True
     best = max(readings, key=lambda r: r["confidence"])
     same = sum(r["text"] == best["text"] for r in readings)
-    return best["text"], same < 2 or best["confidence"] < SURE_CONFIDENCE
+    return word["text"].replace(text, best["text"]), same < 2 or best["confidence"] < SURE_CONFIDENCE
+
+
+def read_line_again(photo, line):
+    """Read one line in Nepali only. Returns its words, with boxes on the whole photo."""
+    left, top = (min(w["box"][i] for w in line) for i in (0, 1))
+    right, bottom = (max(w["box"][i] + w["box"][i + 2] for w in line) for i in (0, 1))
+    above = min(bottom - top, 60) // 4
+    words = read_words(cut_out(photo, (left, top, right - left, bottom - top), 20, above), "nep", page_mode=7)
+    for word in words:
+        x, y, width, height = word["box"]
+        word["box"] = (x + max(0, left - 20), y + max(0, top - above), width, height)
+    return words
+
+
+def find_same_place(word, words):
+    """The text in words that stands where word stands."""
+    left, _, width, _ = word["box"]
+    found = []
+    for other in words:
+        x, _, other_width, _ = other["box"]
+        shared = min(left + width, x + other_width) - max(left, x)
+        if shared > 0.5 * min(width, other_width):
+            found.append(other["text"])
+    return " ".join(found)
+
+
+def check_short_number(photo, word, line_again):
+    """Check a ward, day, month or year. Returns (the best reading, True if it needs a check).
+
+    line_again() gives the line read in Nepali only. Nepali and English digits go wrong in
+    different ways, see "Short numbers" in research/README.md:
+      English  the page reading takes 1 for 4, and reading only the number is better
+      Nepali   the page reading is better, because a short number alone loses its १
+    """
+    if not is_plain_number(word["text"]):
+        return word["text"], check_marked_number(photo, word)
+    text = word["text"].strip(_MARKS)
+    alone = read_number_again(photo, word, 0.6)
+    differs = only_digits(alone["text"]) != only_digits(text)
+    if is_nepali(text):
+        line_differs = only_digits(find_same_place(word, line_again())) != only_digits(text)
+        return word["text"], line_differs or (differs and alone["confidence"] >= VERY_SURE)
+    if differs and len(text) > 1 and len(alone["text"]) == len(text) and alone["confidence"] >= SURE_TO_REPLACE:
+        return word["text"].replace(text, alone["text"]), False
+    return word["text"], differs
+
+
+def check_all_numbers(photo, words):
+    """Correct the numbers in words. Returns the ones the user should compare with the photo."""
+    lines, lines_again = {}, {}
+    for word in words:
+        lines.setdefault(word["line"], []).append(word)
+
+    def line_again(line):
+        if line not in lines_again:  # one line often has several numbers
+            lines_again[line] = read_line_again(photo, lines[line])
+        return lines_again[line]
+
+    unsure = []
+    for word in [w for w in words if is_long_number(w["text"])][:MAX_NUMBERS]:
+        word["text"], is_unsure = check_number(photo, word)
+        if is_unsure:
+            unsure.append(word["text"].strip(_MARKS))
+    for word in [w for w in words if is_short_number(w["text"])][:MAX_NUMBERS]:
+        word["text"], is_unsure = check_short_number(photo, word, lambda: line_again(word["line"]))
+        if is_unsure:
+            unsure.append(word["text"].strip(_MARKS))
+    return unsure
 
 
 def read_image(image):
@@ -156,10 +276,6 @@ def read_image(image):
     if not isinstance(image, Image.Image):
         image = Image.open(image)
     photo, words = read_page(image)
-    unsure = []
-    for word in [w for w in words if is_long_number(w["text"])][:MAX_NUMBERS]:
-        word["text"], is_unsure = check_number(photo, word)
-        if is_unsure:
-            unsure.append(word["text"])
+    unsure = check_all_numbers(photo, words)
     text = correct_districts(postprocess_text(join_words(words)))
     return {"text": text.strip(), "unsure_numbers": unsure}
