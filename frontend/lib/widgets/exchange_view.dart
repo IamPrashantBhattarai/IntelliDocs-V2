@@ -74,6 +74,10 @@ class ExchangeView extends StatelessWidget {
           ..._buildPassages(reply.sources)
         else
           ..._buildAnswer(reply),
+        if (reply.numbersToCheck.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _buildNumberWarning(reply.numbersToCheck),
+        ],
       ],
     );
   }
@@ -112,6 +116,14 @@ class ExchangeView extends StatelessWidget {
         GroupedList(rows: [for (final source in reply.sources) _buildSource(source)]),
       ],
     ];
+  }
+
+  /// A wrong digit looks just as good as a right one, so say when the photo was hard to read.
+  Widget _buildNumberWarning(List<String> numbers) {
+    return NoteBox.warning(
+      title: numbers.length == 1 ? 'Please check this number' : 'Please check these numbers',
+      text: '${numbers.join(', ')}\nThe photo was hard to read here. Compare with your document before you use it.',
+    );
   }
 
   Widget _buildSource(Source source) {

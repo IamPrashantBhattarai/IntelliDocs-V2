@@ -1,5 +1,6 @@
 """Question answering over the uploaded documents: find passages, then ask the LLM."""
 import re
+import unicodedata
 from typing import Any, Dict, List
 
 import config
@@ -38,6 +39,26 @@ def renumber_citations(answer: str, cited: List[int]) -> str:
     return CITATION.sub(replace, answer)
 
 
+def _same_digits(number: str) -> str:
+    """Only the digits, so ००-२३ and 00/23 are the same number."""
+    return "".join(str(unicodedata.digit(c)) for c in number if c.isdigit())
+
+
+def numbers_to_check(text: str, hits: List[Dict[str, Any]]) -> List[str]:
+    """Numbers in the text that OCR was not sure about, so the app can ask the user to check them."""
+    unsure = {
+        _same_digits(number)
+        for hit in hits
+        for page in hit["document"]["pages"]
+        if page["page"] == hit["page"]
+        for number in page.get("unsure_numbers", [])
+    }
+    # "00 - 23" can be one number or two, so look at the whole group and at its parts.
+    groups = re.findall(r"\d[\d /.-]*\d", CITATION.sub("\n", text))
+    found = [number for group in groups for number in (group, *group.split())]
+    return list(dict.fromkeys(n for n in found if _same_digits(n) in unsure))
+
+
 def _source(number: int, hit: Dict[str, Any]) -> Dict[str, Any]:
     doc = hit["document"]
     return {
@@ -55,6 +76,7 @@ def answer_question(question: str) -> Dict[str, Any]:
     """Return {"answer", "sources"}; sources are the passages the answer cites.
 
     "passages_only" is added when no answer could be written because the Groq key is missing.
+    "numbers_to_check" are numbers in the answer that may have been read wrongly from the photo.
     """
     hits = get_store().search(question)
     if not hits:
@@ -69,6 +91,7 @@ def answer_question(question: str) -> Dict[str, Any]:
             f"Closest passages in your documents:\n\n{passages}",
             "sources": sources[:2],
             "passages_only": True,
+            "numbers_to_check": numbers_to_check(passages, hits[:2]),
         }
 
     passages = "\n\n".join(
@@ -80,6 +103,7 @@ def answer_question(question: str) -> Dict[str, Any]:
     return {
         "answer": renumber_citations(answer, cited),
         "sources": [{**sources[old - 1], "number": new} for new, old in enumerate(cited, start=1)],
+        "numbers_to_check": numbers_to_check(answer, hits),
     }
 
 

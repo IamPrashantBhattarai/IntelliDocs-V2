@@ -133,6 +133,24 @@ def test_citations_are_renumbered_from_one(answer, expected):
     assert textRetrievalModel.renumber_citations(answer, cited) == expected
 
 
+@pytest.mark.parametrize(
+    "answer, expected",
+    [
+        ("Your number is 00-23-52-47597 [1].", ["00-23-52-47597"]),
+        ("तपाईंको नम्बर ००-२३-५२-४७५९७ हो [1]।", ["००-२३-५२-४७५९७"]),
+        ("It is 00 - 23 - 52 - 47597", ["00 - 23 - 52 - 47597"]),
+        ("Ward 11 00-23-52-47597", ["00-23-52-47597"]),
+        ("You were born in 1976 [1].", []),  # another number on the same page, which was read well
+    ],
+)
+def test_answer_with_a_hard_to_read_number_asks_for_a_check(client, llm, monkeypatch, answer, expected):
+    scan = {"text": "Citizenship No ००-२३-५२-४७५९७ born 1976", "unsure_numbers": ["००-२३-५२-४७५९७"]}
+    monkeypatch.setattr(documentStore, "read_image", lambda image: scan)
+    upload(client, "card.png", png())
+    llm.reply = answer
+    assert ask(client, "citizenship no").json()["numbers_to_check"] == expected
+
+
 def test_without_groq_key_documents_are_still_searchable(client):
     upload(client, "note.txt", b"Blood group O positive")
     body = ask(client, "blood group").json()
@@ -168,7 +186,7 @@ def test_scanned_pdf_pages_are_read_with_ocr(client):
 
 
 def test_image_without_text_gives_a_warning(client, monkeypatch):
-    monkeypatch.setattr(documentStore, "extract_text_from_image", lambda image: "")
+    monkeypatch.setattr(documentStore, "read_image", lambda image: {"text": "", "unsure_numbers": []})
     assert "No readable text" in upload(client, "sky.png", png("blue")).json()["warnings"][0]
 
 

@@ -153,6 +153,7 @@ def process_input(request: Request, key: int, text_prompt: Optional[str] = Form(
             "response": result["answer"],
             "sources": sources,
             "passages_only": result.get("passages_only", False),
+            "numbers_to_check": result.get("numbers_to_check", []),
         }
     if model == "image_retrieval":
         results = [{**r, "url": absolute_url(request, r["url"])} for r in image_retrieval(prompt)]

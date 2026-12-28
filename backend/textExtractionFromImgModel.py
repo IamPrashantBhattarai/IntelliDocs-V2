@@ -2,17 +2,22 @@ import re
 from functools import lru_cache
 
 import pytesseract
-from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+from PIL import Image
 from transformers import BlipForConditionalGeneration, BlipProcessor
 
 import config
 from errors import NotConfiguredError
+from photoCleanup import clean_photo
 
 if config.TESSERACT_CMD:
     pytesseract.pytesseract.tesseract_cmd = config.TESSERACT_CMD
 
 BLIP_MODEL = "Salesforce/blip-image-captioning-large"
 _LATIN_WORD = re.compile(r"^[A-Za-z]+$")
+_ONLY_DIGITS = re.compile(r"^[0-9०-९/-]+$")
+MIN_DIGITS = 6  # shorter numbers, such as a ward or a year, are not read again
+SURE_CONFIDENCE = 75  # below this the user is asked to check the number
+MAX_NUMBERS = 20  # per page, so a bank statement does not take minutes
 
 
 @lru_cache(maxsize=1)
@@ -44,16 +49,6 @@ def describe_image(image_path, num_captions=3):
     return [processor.decode(output, skip_special_tokens=True) for output in outputs]
 
 
-def preprocess_image(image):
-    """Preprocess the image to improve OCR accuracy for English, Hindi and Nepali."""
-    # Phones store portrait photos sideways plus a rotation flag that OCR ignores.
-    image = ImageOps.exif_transpose(image).convert("L")
-    image = ImageEnhance.Contrast(image).enhance(2.0)
-    image = image.filter(ImageFilter.SMOOTH)
-    # Binarize (black and white)
-    return image.point(lambda x: 0 if x < 128 else 255, "1")
-
-
 def postprocess_text(text):
     """Optional English spell correction.
 
@@ -71,13 +66,98 @@ def postprocess_text(text):
     return " ".join(out)
 
 
-def extract_text_from_image(image):
-    """Read text with Tesseract from an image path or a PIL image. Raises on failure."""
-    if not isinstance(image, Image.Image):
-        image = Image.open(image)
-    custom_config = f"--oem 3 --psm 6 -l {config.OCR_LANGS}"
+def read_words(photo, languages, page_mode, only=""):
+    """Run Tesseract. Returns every word with its confidence (0-100), line and box."""
+    options = f"--oem 3 --psm {page_mode} -l {languages}"
+    if only:
+        options += f" -c tessedit_char_whitelist={only}"
     try:
-        text = pytesseract.image_to_string(preprocess_image(image), config=custom_config)
+        found = pytesseract.image_to_data(photo, config=options, output_type=pytesseract.Output.DICT)
     except pytesseract.TesseractNotFoundError as e:
         raise NotConfiguredError("Tesseract is not installed, or TESSERACT_CMD is wrong.") from e
-    return postprocess_text(text).strip()
+    return [
+        {
+            "text": text.strip(),
+            "confidence": float(found["conf"][i]),
+            "line": (found["block_num"][i], found["par_num"][i], found["line_num"][i]),
+            "box": (found["left"][i], found["top"][i], found["width"][i], found["height"][i]),
+        }
+        for i, text in enumerate(found["text"])
+        if text.strip(" |॥")  # lone bars are the edges of a card or table, not text
+    ]
+
+
+def join_words(words):
+    lines = {}
+    for word in words:
+        lines.setdefault(word["line"], []).append(word["text"])
+    return "\n".join(" ".join(line) for line in lines.values())
+
+
+def read_page(image):
+    """Read the whole page. Returns (the cleaned photo that was used, its words)."""
+
+    def count_clear(words):
+        return sum(w["confidence"] >= 60 and len(w["text"]) > 1 for w in words)
+
+    photo, without_stamp = clean_photo(image)
+    words = read_words(photo, config.OCR_LANGS, page_mode=6)
+    if without_stamp is not None:
+        # Text written with a blue pen disappears together with the stamp, so removing the stamp
+        # is only used when at least as many words can be read afterwards.
+        second = read_words(without_stamp, config.OCR_LANGS, page_mode=6)
+        if count_clear(second) >= count_clear(words):
+            return without_stamp, second
+    return photo, words
+
+
+# ---- long numbers: a wrong digit is easy to miss, so these are read again ---------------------
+
+
+def is_long_number(text):
+    return len(re.findall(r"[0-9०-९]", text)) >= MIN_DIGITS
+
+
+def read_number_again(photo, word, space):
+    """Cut out one number, with some space around it, and allow only digits, - and /."""
+    left, top, width, height = word["box"]
+    size = min(height, 60)
+    side, above = int(size * 0.5), int(size * space)
+    cut = photo.crop((max(0, left - side), max(0, top - above),
+                      min(photo.width, left + width + side), min(photo.height, top + height + above)))
+    nepali = len(re.findall("[०-९]", word["text"])) > len(re.findall("[0-9]", word["text"]))
+    languages, digits = ("nep", "०१२३४५६७८९") if nepali else ("eng", "0123456789")
+    parts = read_words(cut, languages, page_mode=7, only=digits + "-/")
+    return {
+        "text": "".join(p["text"] for p in parts).strip("-/"),
+        "confidence": min((p["confidence"] for p in parts), default=0),
+    }
+
+
+def check_number(photo, word):
+    """Read a number three times. Returns (the most confident reading, True if it needs a check)."""
+    readings = [word] if _ONLY_DIGITS.match(word["text"]) else []
+    readings += [read_number_again(photo, word, space) for space in (0.25, 0.6)]
+    readings = [r for r in readings if is_long_number(r["text"])]
+    if not readings:
+        return word["text"], True
+    best = max(readings, key=lambda r: r["confidence"])
+    same = sum(r["text"] == best["text"] for r in readings)
+    return best["text"], same < 2 or best["confidence"] < SURE_CONFIDENCE
+
+
+def read_image(image):
+    """Read a photo, given as a path or a PIL image.
+
+    Returns {"text": ..., "unsure_numbers": [...]}. The unsure numbers are part of the text, and the
+    app asks the user to compare them with the photo.
+    """
+    if not isinstance(image, Image.Image):
+        image = Image.open(image)
+    photo, words = read_page(image)
+    unsure = []
+    for word in [w for w in words if is_long_number(w["text"])][:MAX_NUMBERS]:
+        word["text"], is_unsure = check_number(photo, word)
+        if is_unsure:
+            unsure.append(word["text"])
+    return {"text": postprocess_text(join_words(words)).strip(), "unsure_numbers": unsure}

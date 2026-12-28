@@ -93,9 +93,6 @@ Upload documents (PDFs, images) and ask natural language questions, for example:
 > _"What is the issue date on my citizenship?"_  
 > ➜ _"2016-07-25 [1]"_, source: _card.png, page 1_
 
-**Known limitation:** automatic mode can send questions in Devanagari to general chat. Choose
-**Answers** for Nepali questions.
-
 ## 🤝 Branches and Contributing
 
 | Branch | Purpose |

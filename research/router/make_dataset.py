@@ -14,7 +14,11 @@ freewill        : general knowledge, chit-chat or tasks that do not depend on th
 
 Leakage control: every template is assigned to exactly one split (train/val/test) by a
 stable hash, so test sentences come from templates the model never saw.
-A separate hand-written challenge set (challenge.jsonl) is not template-generated.
+Separate hand-written challenge sets (challenge.jsonl, challenge_ne.jsonl) are not
+template-generated, and no challenge sentence is allowed into the generated data.
+
+Round 3 adds Nepali in Devanagari ("ne") and romanized Nepali ("rom") from templates_ne.py.
+The round-2 rows (lang "en") are generated first with the same seed, so they are unchanged.
 
 Usage: python make_dataset.py --out ../data/router
 """
@@ -22,7 +26,10 @@ import argparse
 import hashlib
 import json
 import random
+import re
 from pathlib import Path
+
+from templates_ne import SLOTS_NE, SLOTS_ROM, TEMPLATES_NE, TEMPLATES_ROM
 
 LABELS = ["freewill", "image_retrieval", "text_retrieval"]  # ids 0,1,2 (matches classificationModel.ID2LABEL)
 
@@ -168,9 +175,9 @@ FIELD_GENERIC = ["handwriting", "english", "credit score", "health", "memory", "
 SLOTS["field_generic"] = FIELD_GENERIC
 
 
-def _fill(template: str, rng: random.Random) -> str:
+def _fill(template: str, rng: random.Random, slots=SLOTS) -> str:
     out = template
-    for name, values in SLOTS.items():
+    for name, values in slots.items():
         token = "{" + name + "}"
         while token in out:
             out = out.replace(token, rng.choice(values), 1)
@@ -192,31 +199,79 @@ def _noise(text: str, rng: random.Random) -> str:
     return " ".join(text.split())
 
 
+# Common spelling confusions; Devanagari letters are never reordered, which would break them.
+NE_SPELLING = [("ी", "ि"), ("ि", "ी"), ("ू", "ु"), ("ु", "ू"), ("श", "स"), ("ँ", "ं"), ("व", "ब")]
+ROM_SPELLING = [("cha", "chha"), ("cha", "xa"), ("k ho", "ke ho"), ("k k", "ke ke"), ("kati", "kti"), ("mero", "mro"),
+                ("dekhau", "dekhauna"), ("bhana", "vana"), ("deu", "dinus"), ("ph", "f"), ("aa", "a"), ("sh", "s")]
+
+
+def _noise_ne(text: str, rng: random.Random) -> str:
+    if rng.random() < 0.3:
+        text = text.rstrip("?")
+    elif rng.random() < 0.1:
+        text = text.rstrip("?") + "।"
+    return _respell(text, NE_SPELLING, 0.2, rng)
+
+
+def _noise_rom(text: str, rng: random.Random) -> str:
+    return _noise(_respell(text, ROM_SPELLING, 0.4, rng), rng)
+
+
+def _respell(text: str, pairs, chance: float, rng: random.Random) -> str:
+    options = [(a, b) for a, b in pairs if a in text]
+    if options and rng.random() < chance:
+        a, b = rng.choice(options)
+        at = rng.choice([m.start() for m in re.finditer(re.escape(a), text)])
+        text = text[:at] + b + text[at + len(a):]
+    return text
+
+
 def _split_of(template: str) -> str:
     h = int(hashlib.md5(template.encode()).hexdigest(), 16) % 100
     return "train" if h < 70 else ("val" if h < 80 else "test")
 
 
-def build(per_template: int, seed: int):
+LANGUAGES = {  # name: (templates, slots, noise function)
+    "en": (TEMPLATES, SLOTS, _noise),
+    "ne": (TEMPLATES_NE, SLOTS_NE, _noise_ne),
+    "rom": (TEMPLATES_ROM, SLOTS_ROM, _noise_rom),
+}
+
+
+def _normal(text: str) -> str:
+    return " ".join(re.sub(r"[?!.।,]", " ", text.lower()).split())
+
+
+def challenge_texts():
+    here = Path(__file__).parent
+    return {
+        _normal(json.loads(line)["text"])
+        for name in ("challenge.jsonl", "challenge_ne.jsonl")
+        for line in open(here / name, encoding="utf-8")
+    }
+
+
+def build(lang: str, per_template: int, seed: int, banned=frozenset()):
+    all_templates, slots, noise = LANGUAGES[lang]
     rng = random.Random(seed)
     splits = {"train": [], "val": [], "test": []}
     seen = set()
-    for label, templates in TEMPLATES.items():
+    for label, templates in all_templates.items():
         for t in templates:
             split = _split_of(t)
             n_unique = 1 if "{" not in t else per_template
+            made = 0
             for _ in range(n_unique * 3):
-                if sum(1 for x in splits[split] if x.get("_t") == t) >= n_unique:
+                if made >= n_unique:
                     break
-                text = _noise(_fill(t, rng), rng)
-                if text.lower() in seen:
+                text = noise(_fill(t, rng, slots), rng)
+                if text.lower() in seen or _normal(text) in banned:
                     continue
                 seen.add(text.lower())
-                splits[split].append({"text": text, "label": label, "_t": t})
+                splits[split].append({"text": text, "label": label, "lang": lang, "template": t})
+                made += 1
     for s in splits.values():
         rng.shuffle(s)
-        for x in s:
-            x["template"] = x.pop("_t")
     return splits
 
 
@@ -224,17 +279,25 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(Path(__file__).resolve().parents[1] / "data" / "router"))
     ap.add_argument("--per-template", type=int, default=40)
+    ap.add_argument("--per-template-ne", type=int, default=25, help="for each Nepali template")
     ap.add_argument("--seed", type=int, default=13)
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    splits = build(args.per_template, args.seed)
-    for name, rows in splits.items():
+    banned = challenge_texts()
+    # Round-2 English rows stay exactly as published, so the ban only applies to new rows.
+    parts = [build("en", args.per_template, args.seed)] + [
+        build(lang, args.per_template_ne, args.seed, banned) for lang in ("ne", "rom")
+    ]
+    for name in ("train", "val", "test"):
+        rows = [r for part in parts for r in part[name]]
         with open(out / f"{name}.jsonl", "w", encoding="utf-8") as f:
             for r in rows:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
-        counts = {l: sum(r["label"] == l for r in rows) for l in LABELS}
-        print(f"{name}: {len(rows)} examples, {len({r['template'] for r in rows})} templates, {counts}")
+        for lang in LANGUAGES:
+            mine = [r for r in rows if r["lang"] == lang]
+            counts = {l: sum(r["label"] == l for r in mine) for l in LABELS}
+            print(f"{name}/{lang}: {len(mine)} examples, {len({r['template'] for r in mine})} templates, {counts}")
 
 
 if __name__ == "__main__":

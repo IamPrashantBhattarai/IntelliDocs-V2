@@ -28,7 +28,7 @@ from PIL import Image
 import config
 import storage
 from errors import AppError, InvalidFileError
-from textExtractionFromImgModel import describe_image, extract_text_from_image
+from textExtractionFromImgModel import describe_image, read_image
 
 logger = logging.getLogger("documents")
 IMAGE_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
@@ -72,26 +72,30 @@ def extract_pdf(path: Path) -> List[Dict[str, Any]]:
             raise InvalidFileError(f"The PDF has {len(pdf)} pages; the limit is {config.MAX_PDF_PAGES}.")
         pages = []
         for number, page in enumerate(pdf, start=1):
-            text, method = page.get_textpage().get_text_bounded().strip(), "text"
+            text = page.get_textpage().get_text_bounded().strip()
+            result = {"page": number, "text": text, "method": "text"}
             if len(text) < MIN_PAGE_TEXT:
-                ocr_text = extract_text_from_image(page.render(scale=OCR_DPI / 72).to_pil())
-                if len(ocr_text) > len(text):
-                    text, method = ocr_text, "ocr"
-            pages.append({"page": number, "text": text, "method": method})
+                scan = read_image(page.render(scale=OCR_DPI / 72).to_pil())
+                if len(scan["text"]) > len(text):
+                    result = {"page": number, "method": "ocr", **scan}
+            pages.append(result)
         return pages
     finally:
         pdf.close()
 
 
 def extract_document(path: Path, ext: str) -> Tuple[List[Dict[str, Any]], str, List[str]]:
-    """Return (pages, image caption, warnings)."""
+    """Return (pages, image caption, warnings).
+
+    Pages read by OCR also have "unsure_numbers": numbers the user should compare with the photo.
+    """
     if ext == "pdf":
         return extract_pdf(path), "", []
     if ext == "txt":
         text = path.read_text(encoding="utf-8-sig").strip()
         return [{"page": 1, "text": text, "method": "text"}], "", []
     caption, warnings = "", []
-    text = extract_text_from_image(path)
+    page = {"page": 1, "method": "ocr", **read_image(path)}
     if config.ENABLE_CAPTIONS:
         # A caption only helps search, so a failed model download must not block the upload.
         try:
@@ -99,7 +103,7 @@ def extract_document(path: Path, ext: str) -> Tuple[List[Dict[str, Any]], str, L
         except Exception as e:
             logger.warning("Captioning failed: %s", e)
             warnings.append("The image description could not be created.")
-    return [{"page": 1, "text": text, "method": "ocr"}], caption, warnings
+    return [page], caption, warnings
 
 
 def load_embeddings():

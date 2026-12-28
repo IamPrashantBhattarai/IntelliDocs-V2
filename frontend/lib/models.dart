@@ -83,6 +83,7 @@ class BotReply {
   final List<Source> sources;
   final List<PhotoResult> photos;
   final bool passagesOnly; // no Groq key: only the closest passages, no written answer
+  final List<String> numbersToCheck; // may have been read wrongly from the photo
 
   BotReply({
     required this.usedMode,
@@ -90,6 +91,7 @@ class BotReply {
     this.sources = const [],
     this.photos = const [],
     this.passagesOnly = false,
+    this.numbersToCheck = const [],
   });
 }
 

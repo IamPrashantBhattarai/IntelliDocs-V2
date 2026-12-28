@@ -61,6 +61,7 @@ class ApiService {
       sources: _list(body['sources']).map(Source.fromJson).toList(),
       photos: _list(body['results']).map(PhotoResult.fromJson).toList(),
       passagesOnly: body['passages_only'] ?? false,
+      numbersToCheck: List<String>.from(body['numbers_to_check'] ?? []),
     );
   }
 

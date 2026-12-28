@@ -1,9 +1,12 @@
-"""Fine-tune bert-base-uncased as the IntelliDocs query router.
+"""Fine-tune an encoder as the IntelliDocs query router and report results per language.
 
-Writes the model to backend/models/fine_tuned_model (the path backend/config.py expects)
-and metrics to research/runs/router/metrics.json.
+Writes the model to --out and metrics to research/runs/router/metrics_<name>.json. Nothing is
+deployed automatically: copy the chosen model to backend/models/fine_tuned_model.
 
-Usage: python train_router.py [--epochs 4 --lr 3e-5 --batch-size 32]
+Usage:
+  python train_router.py --model google/muril-base-cased --name muril
+  python train_router.py --eval-only --model ../backend/models/fine_tuned_model --name deployed
+  python train_router.py --tfidf --name tfidf        # simple baseline, no neural network
 """
 import argparse
 import json
@@ -59,8 +62,11 @@ def predict(model, tok, rows, dev, bs=64):
 
 
 def evaluate(model, tok, rows, dev):
+    return score(rows, predict(model, tok, rows, dev))
+
+
+def score(rows, p):
     y = [L2I[r["label"]] for r in rows]
-    p = predict(model, tok, rows, dev)
     return {
         "n": len(rows),
         "accuracy": round(accuracy_score(y, p), 4),
@@ -71,6 +77,39 @@ def evaluate(model, tok, rows, dev):
     }
 
 
+def load_all():
+    """Train, validation and the evaluation sets, split by language."""
+    train, val, test = (load(DATA / f"{s}.jsonl") for s in ("train", "val", "test"))
+    here = Path(__file__).parent
+    challenge = [{"lang": "en", **r} for r in load(here / "challenge.jsonl")] + load(here / "challenge_ne.jsonl")
+    sets = {"val": val, "test": test, "challenge": challenge}
+    for name in ("test", "challenge"):
+        for lang in ("en", "ne", "rom"):
+            sets[f"{name}_{lang}"] = [r for r in sets[name] if r["lang"] == lang]
+    return train, val, sets
+
+
+def report(name, results):
+    runs = ROOT / "research" / "runs" / "router"
+    runs.mkdir(parents=True, exist_ok=True)
+    (runs / f"metrics_{name}.json").write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+    for k, v in results["scores"].items():
+        print(f"{name:14s} {k:13s} n={v['n']:4d} acc={v['accuracy']:.4f} macroF1={v['macro_f1']:.4f}")
+
+
+def tfidf_baseline(train, sets):
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+
+    clf = make_pipeline(
+        TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), sublinear_tf=True),
+        LogisticRegression(max_iter=2000, C=10, class_weight="balanced"),
+    )
+    clf.fit([r["text"] for r in train], [L2I[r["label"]] for r in train])
+    return {k: score(rows, clf.predict([r["text"] for r in rows]).tolist()) for k, rows in sets.items()}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--epochs", type=int, default=4)
@@ -79,20 +118,27 @@ def main():
     ap.add_argument("--seed", type=int, default=13)
     ap.add_argument("--device", default=None, help="cpu | mps | cuda (default: auto)")
     ap.add_argument("--dynamic-pad", action="store_true")
-    ap.add_argument("--out", default=str(ROOT / "backend" / "models" / "fine_tuned_model"))
+    ap.add_argument("--model", default="google/muril-base-cased")
+    ap.add_argument("--name", default="router")
+    ap.add_argument("--out", default=None, help="default: research/runs/router/<name>_model")
+    ap.add_argument("--eval-only", action="store_true")
+    ap.add_argument("--tfidf", action="store_true")
     args = ap.parse_args()
 
     random.seed(args.seed); np.random.seed(args.seed); torch.manual_seed(args.seed)
     global DYNAMIC_PAD
     DYNAMIC_PAD = args.dynamic_pad
     dev = args.device or device()
-    train, val, test = (load(DATA / f"{s}.jsonl") for s in ("train", "val", "test"))
-    challenge = load(Path(__file__).with_name("challenge.jsonl"))
+    train, val, sets = load_all()
+    if args.tfidf:
+        return report(args.name, {"config": vars(args), "scores": tfidf_baseline(train, sets)})
 
-    tok = AutoTokenizer.from_pretrained("bert-base-uncased")
+    tok = AutoTokenizer.from_pretrained(args.model)
     model = AutoModelForSequenceClassification.from_pretrained(
-        "bert-base-uncased", num_labels=3, id2label=dict(enumerate(LABELS)), label2id=L2I
+        args.model, num_labels=3, id2label=dict(enumerate(LABELS)), label2id=L2I
     ).to(dev)
+    if args.eval_only:
+        return report(args.name, {"config": vars(args), "scores": {k: evaluate(model, tok, r, dev) for k, r in sets.items()}})
 
     # class weights against imbalance
     counts = np.bincount([L2I[r["label"]] for r in train], minlength=3)
@@ -128,19 +174,13 @@ def main():
     results = {
         "config": vars(args) | {"device": dev, "train_n": len(train), "train_seconds": round(time.time() - t0, 1)},
         "history": history,
-        "val": evaluate(model, tok, val, dev),
-        "test_heldout_templates": evaluate(model, tok, test, dev),
-        "challenge_handwritten": evaluate(model, tok, challenge, dev),
+        "scores": {k: evaluate(model, tok, rows, dev) for k, rows in sets.items()},
     }
-    out = Path(args.out)
+    out = Path(args.out or ROOT / "research" / "runs" / "router" / f"{args.name}_model")
     out.mkdir(parents=True, exist_ok=True)
     model.cpu().save_pretrained(out)
     tok.save_pretrained(out)
-    runs = ROOT / "research" / "runs" / "router"
-    runs.mkdir(parents=True, exist_ok=True)
-    (runs / "metrics.json").write_text(json.dumps(results, indent=2, ensure_ascii=False))
-    for k in ("val", "test_heldout_templates", "challenge_handwritten"):
-        print(f"{k}: acc={results[k]['accuracy']} macroF1={results[k]['macro_f1']} cm={results[k]['confusion_matrix(rows=true,cols=pred)']}")
+    report(args.name, results)
     print("saved model ->", out)
 
 

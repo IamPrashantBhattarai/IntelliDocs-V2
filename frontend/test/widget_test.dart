@@ -120,6 +120,7 @@ void main() {
         await send(tester, 'क्षेत्रफल कति हो?');
         expect(backend.questions.single.url.path, '/api/process-input/0');
         expect(find.text('From your documents'), findsOneWidget);
+        expect(find.textContaining('Please check'), findsNothing); // only for unsure numbers
         expect(find.textContaining('क्षेत्रफल ०-८-०-० हो'), findsOneWidget); // no ** and no 【1】
         expect(find.text('Page 2'), findsOneWidget);
 
@@ -185,6 +186,16 @@ void main() {
       expect(find.textContaining('without the Groq key'), findsOneWidget);
       expect(find.text('land.pdf, page 2'), findsOneWidget);
       expect(find.text('कित्ता नम्बर ०००'), findsOneWidget);
+    });
+
+    testWidgets('a number that was hard to read must be checked', (tester) async {
+      backend.answer = () => json({...answerWithSource('It is 00-23 [1].'), 'numbers_to_check': ['00-23']});
+      await backend.run(() async {
+        await openApp(tester);
+        await send(tester, 'number?');
+      });
+      expect(find.text('Please check this number'), findsOneWidget);
+      expect(find.textContaining('Compare with your document'), findsOneWidget);
     });
 
     testWidgets('missing key is explained in chat', (tester) async {

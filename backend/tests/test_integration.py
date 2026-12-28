@@ -3,7 +3,7 @@ import io
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 import config
 import main
@@ -42,6 +42,32 @@ def test_photo_of_a_card_can_be_searched(real, exif_rotated):
     assert "301456789" in ask(real, "What is the PAN number?").json()["response"]
 
 
+def test_dark_photo_with_a_stamp_is_read():
+    """A shadow over half the card and blue ink over the number: the v1 cleanup read nothing here."""
+    from textExtractionFromImgModel import read_image
+
+    photo = Image.open(io.BytesIO(card(["Permanent Account Number", "PAN 301456789", "Name: Sita Sharma"])))
+    ink = Image.new("RGB", photo.size, "white")
+    ImageDraw.Draw(ink).ellipse((120, 60, 420, 330), outline="#2f4fa3", width=9)
+    shadow = Image.linear_gradient("L").rotate(90).resize(photo.size).point(lambda x: 40 + x // 3).convert("RGB")
+    result = read_image(ImageChops.multiply(ImageChops.multiply(photo, ink), shadow))
+    assert "PAN 301456789" in result["text"] and "Sita Sharma" in result["text"]
+
+
+def test_blue_handwriting_is_not_removed_as_a_stamp():
+    from textExtractionFromImgModel import read_image
+
+    photo = Image.new("RGB", (1100, 200), "white")
+    ImageDraw.Draw(photo).text((50, 60), "Name: Sita Sharma", fill="#1f3fae", font=ImageFont.load_default(size=44))
+    assert "Sita Sharma" in read_image(photo)["text"]
+
+
+def test_photo_without_text():
+    from textExtractionFromImgModel import read_image
+
+    assert read_image(Image.new("RGB", (800, 600), "white")) == {"text": "", "unsure_numbers": []}
+
+
 def test_right_page_is_found_first(real):
     upload(real, "recipe.txt", b"Boil the lentils with turmeric and salt for twenty minutes.")
     upload(real, "bank.pdf", text_pdf("Terms and conditions of the savings product", "Account holder Hari Karki, balance NPR 45200"))
@@ -55,6 +81,22 @@ def test_router(real):
     assert predict_category("hello, how are you today?") == "freewill"
     assert predict_category("show me my citizenship photo") == "image_retrieval"
     assert predict_category("what is the issue date on my citizenship?") == "text_retrieval"
+
+
+@pytest.mark.parametrize(
+    "question, expected",
+    [
+        ("मेरो नागरिकता नम्बर कति हो?", "text_retrieval"),
+        ("नागरिकता नम्बर कति हो?", "text_retrieval"),  # the first router sent this to chat
+        ("मेरो नागरिकताको फोटो देखाऊ", "image_retrieval"),
+        ("नमस्ते, तिमीलाई कस्तो छ?", "freewill"),
+        ("mero nagarikta number kati ho?", "text_retrieval"),
+    ],
+)
+def test_router_understands_nepali(real, question, expected):
+    from classificationModel import predict_category
+
+    assert predict_category(question) == expected
 
 
 def test_clip_finds_the_right_picture_and_forgets_deleted_ones(real):

@@ -59,6 +59,8 @@ def isolated(monkeypatch, tmp_path):
 def client(isolated, monkeypatch):
     """API client with the slow models replaced by simple stand-ins."""
     monkeypatch.setattr(documentStore, "load_embeddings", WordEmbeddings)
-    monkeypatch.setattr(documentStore, "extract_text_from_image", lambda image: "Citizenship No 12-34 Ram Thapa")
+    monkeypatch.setattr(
+        documentStore, "read_image", lambda image: {"text": "Citizenship No 12-34 Ram Thapa", "unsure_numbers": []}
+    )
     with TestClient(main.app, raise_server_exceptions=False) as c:
         yield c

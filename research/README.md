@@ -1,6 +1,6 @@
 # IntelliDocs-V2 — research experiments
 
-Reproducible training and evaluation for the two learned components of IntelliDocs.
+Reproducible training and evaluation for the two learned components of IntelliDocs, and test data for its OCR.
 The v1 paper (Bhattarai et al., JOEIS 5(2), 2026, doi:10.3126/joeis.v5i2.97808) did not release its
 trained weights, training labels or test split, so both models are rebuilt here from
 documented data.
@@ -11,13 +11,15 @@ All commands run from `research/` with the backend venv:
 PY=../backend/myvenv/bin/python
 ```
 
-## 1. Query router (BERT)
+## 1. Query router (MuRIL)
 
 Routes a query to `freewill` | `image_retrieval` | `text_retrieval`.
 
 ```bash
 $PY router/make_dataset.py          # -> data/router/{train,val,test}.jsonl
-$PY router/train_router.py          # -> backend/models/fine_tuned_model, runs/router/metrics.json
+$PY router/train_router.py --model google/muril-base-cased --name muril --dynamic-pad
+# -> runs/router/muril_model and metrics_muril.json; put the model into the backend with:
+mkdir -p ../backend/models/fine_tuned_model && cp runs/router/muril_model/* ../backend/models/fine_tuned_model/
 ```
 
 - **Data:** template + slot-filler generator (`router/make_dataset.py`) with a written
@@ -28,9 +30,25 @@ $PY router/train_router.py          # -> backend/models/fine_tuned_model, runs/r
 - **Challenge set:** `router/challenge.jsonl`, 75 hand-written queries (25 per class),
   not template-generated. Because the same author wrote templates and challenge set,
   an independent set written by other people is still needed.
-- **Model:** `bert-base-uncased`, 4 epochs, lr 3e-5, batch 32, class-weighted loss, best
+- **Training:** 4 epochs, lr 3e-5, batch 32, class-weighted loss, best
   epoch by validation macro-F1.
-- **Round 2 (deployed):** round 1 misrouted "give me a summary of X" (held-out template) as an
+- **Round 3 (deployed): Nepali.** Rounds 1 and 2 had no Devanagari training data, so many Nepali questions
+  went to general chat. Round 3 adds templates in Devanagari and in Nepali typed with English letters
+  (`router/templates_ne.py`), and 60 hand-written questions (`router/challenge_ne.jsonl`, written before the
+  training data; a second native speaker has not reviewed them yet). The model is chosen by its
+  validation score only. Accuracy in %, one run each:
+
+  | Model | Validation | Test en / ne / romanized | Hand-written en / ne / romanized |
+  |---|---|---|---|
+  | Round 2 (bert-base-uncased, English data) | 80.7 | 98.4 / 41.0 / 60.0 | 96.0 / 36.7 / 66.7 |
+  | TF-IDF baseline | 90.1 | 93.5 / 89.4 / 95.3 | 85.3 / 83.3 / 80.0 |
+  | bert-base-uncased, new data | 89.4 | 99.5 / 67.4 / 97.7 | 96.0 / 83.3 / 90.0 |
+  | mBERT | 91.0 | 91.3 / 84.1 / 96.5 | 90.7 / 90.0 / 90.0 |
+  | **MuRIL (deployed)** | **99.1** | **99.6 / 99.1 / 99.1** | **96.0 / 100 / 100** |
+
+  XLM-R is still being trained. The validation set has no romanized document questions, an
+  effect of splitting by template.
+- **Round 2:** round 1 misrouted "give me a summary of X" (held-out template) as an
   image request. Round 2 adds 20 summary/overview templates and 10 contrasting
   "give me <the document itself>" templates; original templates keep their split.
   Same round-2 test set (918 queries): round 1 → 91.1% acc, round 2 → **98.4%** (macro-F1 0.979);
@@ -76,6 +94,65 @@ $PY clip/finetune_clip.py --epochs 3 --batch-size 32 --lr 1e-5 --train-last 4
 
 \* v1 does not state the direction or test split; P@5 = 84% implies multiple relevant items.
 Mean cosine positive/negative: zero-shot 0.317/0.169 (margin 0.148), fine-tuned 0.307/0.101 (margin 0.207).
+
+## 3. Fake citizenship cards for measuring OCR
+
+```bash
+$PY ocr/make_cards.py               # -> data/ocr_cards/ (needs Google Chrome)
+```
+
+- **What it makes:** 50 invented people, front and back, each as 7 photos: clean, tilted, blurred,
+  with glare, dark, stamped, and mixed (stamp + tilt + dark + blur). That is 700 images.
+- **Labels:** `cards.jsonl` has the exact text of every image, the value of every field and its four
+  corners in the picture, so the same set can also train or test a field detector.
+- **Split:** people are divided into `dev` (use it to improve the OCR) and `test` (use it only for
+  final numbers).
+- **Safe to publish:** every card says नमुना / SPECIMEN, has no emblem, government name or photo, and
+  its number starts with district code 00, which does not exist.
+- **Limits:** the text is computer-printed in four macOS fonts, while many real cards are handwritten
+  or typed on old printers. The photo effects are simulated. Results on these cards are therefore
+  likely to be better than on real ones. The BS and AD birth dates match only approximately.
+
+### OCR results on the fake cards
+
+```bash
+$PY ocr/evaluate_ocr.py --split dev                          # while improving the OCR
+$PY ocr/evaluate_ocr.py --split test                         # final numbers only
+$PY ocr/evaluate_ocr.py --split test --method v1_cleanup     # what the backend did before
+```
+
+25 test people, 350 photos. The new OCR was developed on the 25 dev people only and measured once on
+the test people. "Fields" are names, numbers, dates and districts that are exactly right; "number" is the
+citizenship number.
+
+| Photo | CER v1 | CER new | Fields v1 | Fields new | Number v1 | Number new |
+|---|---|---|---|---|---|---|
+| Clean | 2.1 | 1.4 | 92.5 | 96.1 | 78 | 100 |
+| Tilt | 3.9 | 5.0 | 87.3 | 93.0 | 68 | 94 |
+| Blur | 10.5 | 4.7 | 79.5 | 93.2 | 84 | 96 |
+| Glare | 6.5 | 5.6 | 83.9 | 86.2 | 74 | 98 |
+| Dark | 62.8 | 1.5 | 28.8 | 93.0 | 42 | 90 |
+| Stamp | 10.2 | 2.6 | 69.6 | 88.3 | 2 | 76 |
+| Mixed | 64.3 | 16.3 | 20.3 | 77.4 | 2 | 32 |
+| **All** | **22.9** | **5.3** | **66.0** | **89.6** | **50.0** | **83.7** |
+
+95% range over people: fields 63.7-68.3 (v1) and 87.2-91.8 (new). Tesseract on the untouched photo: CER 20.1,
+fields 70.2, number 48.0, so the v1 cleanup did more harm than good.
+
+What changed (`backend/photoCleanup.py`, `backend/textExtractionFromImgModel.py`):
+
+1. **Even light:** every pixel is compared with the paper around it, instead of one fixed limit for black.
+2. **Numbers read again:** each long number is cut out and read twice more with only digits allowed;
+   the most confident reading is used. The photo is straightened first, or the cut misses digits.
+3. **Stamps removed:** blue and purple ink is found by its colour ratio. The result is only used if at least as
+   many words can be read afterwards, which protects blue handwriting.
+4. **"Please check this number":** shown when fewer than two readings agree or the confidence is below 75. On the
+   test people it caught 44 of 56 wrong numbers (79%), and also marked 76 of 450 right ones (17%).
+
+Known weaknesses: 12 wrong numbers got no warning; a number that is not found at all gives no warning either;
+black and red stamps are not removed; tilted photos get a little more stray text than before. The
+stamp in `make_cards.py` was made see-through during development, because the first version hid the
+text in a way real ink does not. All numbers above, also for v1, use the corrected cards.
 
 ## Notes for the v2 paper
 

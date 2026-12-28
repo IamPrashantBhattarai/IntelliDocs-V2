@@ -1,0 +1,60 @@
+{"text": "आमाको नागरिकताको दुवैतिरको फोटो चाहियो", "label": "image_retrieval", "lang": "ne"}
+{"text": "पोखरा घुम्न जाँदा खिचेका तस्बिरहरू कहाँ छन्?", "label": "image_retrieval", "lang": "ne"}
+{"text": "लालपुर्जाको स्क्यान झिकिदेऊ न", "label": "image_retrieval", "lang": "ne"}
+{"text": "मलाई मेरो पासपोर्ट हेर्नु छ", "label": "image_retrieval", "lang": "ne"}
+{"text": "दसैंमा खिचेको पारिवारिक फोटो", "label": "image_retrieval", "lang": "ne"}
+{"text": "रातो साडी लगाएको फोटो खोज", "label": "image_retrieval", "lang": "ne"}
+{"text": "एसईईको मार्कसिट प्रिन्ट गर्नु पर्‍यो, फाइल देऊ", "label": "image_retrieval", "lang": "ne"}
+{"text": "हिमाल देखिने फोटो छ भने देखाऊ", "label": "image_retrieval", "lang": "ne"}
+{"text": "मेरो license को photo देखाऊ", "label": "image_retrieval", "lang": "ne"}
+{"text": "अस्ति अपलोड गरेको बिलको तस्बिर", "label": "image_retrieval", "lang": "ne"}
+{"text": "नागरिकता नम्बर कति हो?", "label": "text_retrieval", "lang": "ne"}
+{"text": "मेरो पासपोर्टको म्याद कहिले सकिन्छ?", "label": "text_retrieval", "lang": "ne"}
+{"text": "गत महिनाको बिजुली बिल कति आएको थियो?", "label": "text_retrieval", "lang": "ne"}
+{"text": "बुबाको जन्म कुन सालमा भएको हो, नागरिकता हेरेर भन", "label": "text_retrieval", "lang": "ne"}
+{"text": "घरभाडा सम्झौतामा धरौटी कति लेखिएको छ?", "label": "text_retrieval", "lang": "ne"}
+{"text": "मेरो नागरिकता कुन जिल्लाबाट जारी भएको हो?", "label": "text_retrieval", "lang": "ne"}
+{"text": "सूचनामा परीक्षा कहिले भनेको छ?", "label": "text_retrieval", "lang": "ne"}
+{"text": "कित्ता नम्बर १२३ को जग्गा कति क्षेत्रफलको छ?", "label": "text_retrieval", "lang": "ne"}
+{"text": "मेरो blood group के हो?", "label": "text_retrieval", "lang": "ne"}
+{"text": "नियुक्तिपत्रको मुख्य कुरा छोटकरीमा भन", "label": "text_retrieval", "lang": "ne"}
+{"text": "नमस्ते, के छ खबर?", "label": "freewill", "lang": "ne"}
+{"text": "नेपालको राजधानी कुन हो?", "label": "freewill", "lang": "ne"}
+{"text": "नागरिकता बनाउन के के चाहिन्छ?", "label": "freewill", "lang": "ne"}
+{"text": "पासपोर्ट र भिसामा के फरक छ?", "label": "freewill", "lang": "ne"}
+{"text": "वर्षाको बारेमा एउटा कविता लेख", "label": "freewill", "lang": "ne"}
+{"text": "तिमी के के गर्न सक्छौ?", "label": "freewill", "lang": "ne"}
+{"text": "मःमः कसरी पकाउने?", "label": "freewill", "lang": "ne"}
+{"text": "धेरै धेरै धन्यवाद", "label": "freewill", "lang": "ne"}
+{"text": "सगरमाथाको उचाइ कति हो?", "label": "freewill", "lang": "ne"}
+{"text": "अन्तर्वार्ताको तयारी कसरी गर्ने होला?", "label": "freewill", "lang": "ne"}
+{"text": "buwa ko citizenship ko photo chaiyo malai", "label": "image_retrieval", "lang": "rom"}
+{"text": "pokhara ma khicheko photo haru kaha chan", "label": "image_retrieval", "lang": "rom"}
+{"text": "lalpurja ko scan jhikdeu na", "label": "image_retrieval", "lang": "rom"}
+{"text": "malai mero passport hernu cha", "label": "image_retrieval", "lang": "rom"}
+{"text": "dashain ko family photo dekhauna", "label": "image_retrieval", "lang": "rom"}
+{"text": "SEE ko marksheet print garna file deu", "label": "image_retrieval", "lang": "rom"}
+{"text": "himal dekhine photo khoja ta", "label": "image_retrieval", "lang": "rom"}
+{"text": "mero license ko front side pathaideu", "label": "image_retrieval", "lang": "rom"}
+{"text": "hijo upload gareko bill ko pic", "label": "image_retrieval", "lang": "rom"}
+{"text": "kukur sanga ko mero photo", "label": "image_retrieval", "lang": "rom"}
+{"text": "nagarikta number kati ho?", "label": "text_retrieval", "lang": "rom"}
+{"text": "mero passport ko myad kahile sakincha", "label": "text_retrieval", "lang": "rom"}
+{"text": "last month ko batti ko bill kati aako thiyo", "label": "text_retrieval", "lang": "rom"}
+{"text": "mummy ko janma miti k ho nagarikta herera bhana", "label": "text_retrieval", "lang": "rom"}
+{"text": "ghar bhada ko agreement ma deposit kati bhaneko cha", "label": "text_retrieval", "lang": "rom"}
+{"text": "mero nagarikta kun jilla bata issue bhako ho", "label": "text_retrieval", "lang": "rom"}
+{"text": "notice ma exam kahile bhaneko cha", "label": "text_retrieval", "lang": "rom"}
+{"text": "mero blood group k ho license ma herdeu", "label": "text_retrieval", "lang": "rom"}
+{"text": "offer letter ma talab kati lekheko cha", "label": "text_retrieval", "lang": "rom"}
+{"text": "insurance ko premium kati tirnu parcha maile", "label": "text_retrieval", "lang": "rom"}
+{"text": "namaste, k cha khabar", "label": "freewill", "lang": "rom"}
+{"text": "nepal ko rajdhani kun ho", "label": "freewill", "lang": "rom"}
+{"text": "nagarikta banauna k k chaincha", "label": "freewill", "lang": "rom"}
+{"text": "passport ra visa ma k farak cha", "label": "freewill", "lang": "rom"}
+{"text": "euta ramro joke suna na", "label": "freewill", "lang": "rom"}
+{"text": "timi k k garna sakchau", "label": "freewill", "lang": "rom"}
+{"text": "momo kasari pakaune", "label": "freewill", "lang": "rom"}
+{"text": "dherai dherai dhanyabad", "label": "freewill", "lang": "rom"}
+{"text": "everest ko uchai kati ho", "label": "freewill", "lang": "rom"}
+{"text": "interview ko tayari kasari garne hola", "label": "freewill", "lang": "rom"}
