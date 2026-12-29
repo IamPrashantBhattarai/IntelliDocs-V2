@@ -170,6 +170,22 @@ def test_short_unsure_numbers(client, llm, monkeypatch, answer, expected):
     assert ask(client, "जन्म मिति").json()["numbers_to_check"] == expected
 
 
+@pytest.mark.parametrize(
+    "answer, expected",
+    [
+        ("Chassis number: 000XP16H2WN487605 [1].", ["000XP16H2WN487605"]),
+        ("**000xp16h2wn487605** [1]", ["000xp16h2wn487605"]),
+        ("Engine number 45VB8H262386 [1].", []),  # this one was read well
+    ],
+)
+def test_unsure_chassis_number(client, llm, monkeypatch, answer, expected):
+    scan = {"text": "chassis 000XP16H2WN487605 engine 45VB8H262386", "unsure_numbers": ["000XP16H2WN487605"]}
+    monkeypatch.setattr(documentStore, "read_image", lambda image: scan)
+    upload(client, "bluebook.png", png())
+    llm.reply = answer
+    assert ask(client, "chassis number").json()["numbers_to_check"] == expected
+
+
 def test_short_unsure_number_of_another_document_is_ignored():
     def hit(unsure):
         return {"page": 1, "document": {"pages": [{"page": 1, "unsure_numbers": unsure}]}}

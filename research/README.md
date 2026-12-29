@@ -230,6 +230,31 @@ CER 9.5, fields 76.2 (72.9-79.3), number plate 83.4. What it shows:
 
 The three zeros at the start of every chassis number make that field harder than on a real bluebook.
 
+### Engine numbers, chassis numbers and amounts
+
+- **Engine and chassis numbers** (`backend/vehicleNumbers.py`): the number after the label is read three times more with only
+  English capitals and digits, and the reading that comes up most is used. A chassis number of 17 characters never has
+  I, O and Q (ISO 3779), so these become 1, 0 and 0. The app warns when no two readings agree, or when the number has
+  an O or S, which is often a misread 0 or 5.
+- **Amounts and dates** (`fix_marks`): the last group before the point always has three digits, so २३,५००,०० becomes
+  २३,५००.००. २०७०|०८|०६ becomes २०७०/०८/०६. Digits are never changed.
+- The rules were chosen on the dev vehicles (fields 76.2 -> 82.1). The citizenship cards do not change (dev 92.2).
+
+Test vehicles, old and new code each run once:
+
+| Read exactly (%) | Before | After |
+|---|---|---|
+| All important fields | 78.3 (74.0-81.6) | **84.5** (80.3-87.6) |
+| Chassis number | 17 | **75** |
+| Engine number | 57 | **77** |
+| Amount | 61 | **81** |
+| Dates (paid, expiry) | 84, 76 | 88, 79 |
+
+384 fields became right and 5 became wrong. Of the 85 engine and chassis numbers that are still wrong, 65 get a warning,
+2 do not, and for 18 the line with the label was not found. The price: 84 of 265 right ones get a warning too (32%).
+Our engine numbers never contain a real O, so on real ones there will be more false warnings.
+Still weak: the model name (55), blurred photos (74.9) and very bad photos (69.0).
+
 ## Notes for the v2 paper
 
 - v1 Table 3 reports P@5 = 84%, which is impossible for text→image retrieval with one

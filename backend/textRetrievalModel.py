@@ -47,7 +47,7 @@ def _same_digits(number: str) -> str:
 
 def _unsure_numbers(hits: List[Dict[str, Any]]) -> Set[str]:
     return {
-        _same_digits(number)
+        number
         for hit in hits
         for page in hit["document"]["pages"]
         if page["page"] == hit["page"]
@@ -61,10 +61,13 @@ def numbers_to_check(text: str, hits: List[Dict[str, Any]], cited: Optional[List
     A short number such as 11 stands in many documents, so it only counts when it comes from a
     cited passage. cited has the numbers of these passages; None means all of them.
     """
-    long = {n for n in _unsure_numbers(hits) if len(n) >= MIN_DIGITS}
+    unsure = _unsure_numbers(hits)
+    long = {_same_digits(n) for n in unsure if len(_same_digits(n)) >= MIN_DIGITS}
     used = hits if cited is None else [hits[n - 1] for n in cited]
-    short = {n.lstrip("0") for n in _unsure_numbers(used) if len(n) < MIN_DIGITS}
-    found = []
+    short = {_same_digits(n).lstrip("0") for n in _unsure_numbers(used) if len(_same_digits(n)) < MIN_DIGITS}
+    # An engine or chassis number has letters between its digits, so it is compared as a whole word.
+    codes = {n.upper() for n in unsure if re.search("[A-Za-z]", n)}
+    found = [word for word in re.findall(r"[A-Za-z0-9]+", text) if word.upper() in codes]
     # "00 - 23" can be one number or two, so look at the whole group and at its parts.
     for group in re.findall(r"\d(?:[\d /.,-]*\d)?", CITATION.sub("\n", text)):
         found += [n for n in (group, *group.split()) if _same_digits(n) in long]

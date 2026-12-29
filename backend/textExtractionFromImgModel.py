@@ -1,4 +1,5 @@
 import re
+import string
 import unicodedata
 from functools import lru_cache
 
@@ -10,6 +11,7 @@ import config
 from districtNames import correct_districts
 from errors import NotConfiguredError
 from photoCleanup import clean_photo
+from vehicleNumbers import choose_code, find_code
 
 if config.TESSERACT_CMD:
     pytesseract.pytesseract.tesseract_cmd = config.TESSERACT_CMD
@@ -18,6 +20,8 @@ BLIP_MODEL = "Salesforce/blip-image-captioning-large"
 _LATIN_WORD = re.compile(r"^[A-Za-z]+$")
 _ONLY_DIGITS = re.compile(r"^[0-9०-९/-]+$")
 _SHORT_NUMBER = re.compile(r"^[0-9०-९]+([.,][0-9०-९]+)*$")
+_AMOUNT = re.compile(r"^[0-9०-९]{1,3}([.,][0-9०-९]{2,3})*[.,][0-9०-९]{3}[.,][0-9०-९]{2}$")
+_DATE = re.compile(r"^[0-9०-९]{4}[|/][0-9०-९]{1,2}[|/][0-9०-९]{1,2}$")
 _LIKE_A_DIGIT = "SsOoIlZzBg"  # letters that Tesseract writes instead of 5, 0, 1, 2, 8 and 9
 _MARKS = ".,:;|।()"  # often stand right before or after a number
 MIN_DIGITS = 6  # a number with fewer digits is a short number
@@ -97,7 +101,8 @@ def read_words(photo, languages, page_mode, only=""):
 def join_words(words):
     lines = {}
     for word in words:
-        lines.setdefault(word["line"], []).append(word["text"])
+        if word["text"]:
+            lines.setdefault(word["line"], []).append(word["text"])
     return "\n".join(" ".join(line) for line in lines.values())
 
 
@@ -157,10 +162,28 @@ def is_nepali(text):
     return len(re.findall("[०-९]", text)) > len(re.findall("[0-9]", text))
 
 
+def fix_marks(text):
+    """२३,५००,०० -> २३,५००.०० and २०७०|०८|०६ -> २०७०/०८/०६. The digits are never changed.
+
+    The last group before the point always has three digits, so a last group of two is paisa.
+    """
+    if _AMOUNT.match(text) and "," in text:
+        return text[:-3].replace(".", ",") + "." + text[-2:]
+    if _DATE.match(text):
+        return text.replace("|", "/")
+    return text
+
+
 def cut_out(photo, box, side, above):
     left, top, width, height = box
     return photo.crop((max(0, left - side), max(0, top - above),
                        min(photo.width, left + width + side), min(photo.height, top + height + above)))
+
+
+def box_around(words):
+    left, top = (min(w["box"][i] for w in words) for i in (0, 1))
+    right, bottom = (max(w["box"][i] + w["box"][i + 2] for w in words) for i in (0, 1))
+    return left, top, right - left, bottom - top
 
 
 def read_number_again(photo, word, space):
@@ -201,10 +224,9 @@ def check_number(photo, word):
 
 def read_line_again(photo, line):
     """Read one line in Nepali only. Returns its words, with boxes on the whole photo."""
-    left, top = (min(w["box"][i] for w in line) for i in (0, 1))
-    right, bottom = (max(w["box"][i] + w["box"][i + 2] for w in line) for i in (0, 1))
-    above = min(bottom - top, 60) // 4
-    words = read_words(cut_out(photo, (left, top, right - left, bottom - top), 20, above), "nep", page_mode=7)
+    left, top, _, height = box = box_around(line)
+    above = min(height, 60) // 4
+    words = read_words(cut_out(photo, box, 20, above), "nep", page_mode=7)
     for word in words:
         x, y, width, height = word["box"]
         word["box"] = (x + max(0, left - 20), y + max(0, top - above), width, height)
@@ -244,6 +266,38 @@ def check_short_number(photo, word, line_again):
     return word["text"], differs
 
 
+def read_code_again(photo, box):
+    """Read an engine or chassis number three times, with only English capitals and digits."""
+    size, readings = min(box[3], 60), []
+    for space, page_mode, zoom in ((0.25, 7, 2), (0.25, 8, 1), (0.6, 8, 1)):
+        cut = cut_out(photo, box, int(size * 0.5), int(size * space))
+        cut = cut.resize((cut.width * zoom, cut.height * zoom), Image.Resampling.BICUBIC)
+        parts = read_words(cut, "eng", page_mode, only=string.ascii_uppercase + string.digits)
+        readings.append({"text": "".join(p["text"] for p in parts), "confidence": min((p["confidence"] for p in parts), default=0)})
+    return readings
+
+
+def check_codes(photo, lines):
+    """Read the engine and chassis numbers again. Returns (the words that were checked, unsure numbers)."""
+    checked, unsure = [], []
+    for line in lines:
+        code = find_code([w["text"] for w in line])
+        if not code:
+            continue
+        kind, start, end = code
+        parts = line[start:end]
+        choice = choose_code(kind, read_code_again(photo, box_around(parts)))
+        if not choice:
+            continue
+        parts[0]["text"], is_unsure = choice
+        for part in parts[1:]:
+            part["text"] = ""  # now part of the first word
+        checked += parts
+        if is_unsure:
+            unsure.append(parts[0]["text"])
+    return checked, unsure
+
+
 def check_all_numbers(photo, words):
     """Correct the numbers in words. Returns the ones the user should compare with the photo."""
     lines, lines_again = {}, {}
@@ -255,7 +309,10 @@ def check_all_numbers(photo, words):
             lines_again[line] = read_line_again(photo, lines[line])
         return lines_again[line]
 
-    unsure = []
+    checked, unsure = check_codes(photo, lines.values())
+    words = [w for w in words if not any(w is c for c in checked)]
+    for word in words:
+        word["text"] = fix_marks(word["text"])
     for word in [w for w in words if is_long_number(w["text"])][:MAX_NUMBERS]:
         word["text"], is_unsure = check_number(photo, word)
         if is_unsure:
