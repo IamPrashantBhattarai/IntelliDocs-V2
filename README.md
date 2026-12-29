@@ -49,8 +49,10 @@ cd frontend && flutter run                  # in a second terminal
 
 - **Android emulator:** `flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000`
 - **Real phone:** set `HOST=0.0.0.0` in `backend/.env` and pass your computer's address, for
-  example `--dart-define=API_BASE_URL=http://192.168.1.10:3000`. There is no login, so only do
-  this on a network you trust.
+  example `--dart-define=API_BASE_URL=http://192.168.1.10:3000`. The backend then prints a 6-digit
+  code when it starts; type it in the app once. To forget all phones, delete
+  `backend/data/paired_devices.json`. The connection is not encrypted, so only do this on a
+  network you trust.
 
 ### Settings
 
@@ -67,6 +69,7 @@ link. `GET /api/health` shows what is configured.
 
 | Request | Purpose |
 |---|---|
+| `POST /api/pair` | Exchange the code for the phone's own key. Other devices need the key for every other request |
 | `POST /api/upload` | Add a PDF, TXT, JPG, PNG or WEBP file |
 | `GET /api/files` | List files |
 | `GET /api/files/{id}/content` | Open a file |

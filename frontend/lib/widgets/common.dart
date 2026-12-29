@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../services/pairing.dart';
 import '../theme.dart';
 
 /// Small building blocks used by more than one screen.
@@ -226,6 +227,7 @@ class RemotePhoto extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, box) => Image.network(
             url,
+            headers: Pairing.headersFor(url),
             fit: BoxFit.cover,
             width: box.maxWidth,
             height: box.maxHeight,

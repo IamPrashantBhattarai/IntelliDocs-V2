@@ -6,6 +6,7 @@ import 'package:open_filex/open_filex.dart';
 import '../models.dart';
 import '../services/api_service.dart';
 import '../services/log.dart';
+import '../services/pairing.dart';
 import '../sheets/document_sheets.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -108,6 +109,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
             borderRadius: BorderRadius.circular(8),
             child: Image.network(
               _document.url,
+              headers: Pairing.headersFor(_document.url),
               semanticLabel: _document.filename,
               loadingBuilder: (context, child, progress) =>
                   progress == null ? child : const CupertinoActivityIndicator(),

@@ -17,7 +17,7 @@ def test_upload_list_open_delete(client):
     assert body["message"] == "File uploaded and processed successfully"
     listed = client.get("/api/files").json()["files"]
     assert [(f["filename"], f["format"]) for f in listed] == [("note.txt", "txt")]
-    assert listed[0]["url"].startswith("http://testserver/")
+    assert listed[0]["url"].startswith("http://localhost:3000/")
     assert client.get(listed[0]["url"]).content == b"My blood group is O positive."
 
     assert client.delete(f"/api/files/{body['public_id']}").status_code == 200

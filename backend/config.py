@@ -68,8 +68,8 @@ MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB") or 20)
 MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES") or 100)
 
 # --- Server -------------------------------------------------------------------
-# There is no login, so only this computer can connect by default. Use HOST=0.0.0.0 to
-# test from a phone on a network you trust.
+# Only this computer can connect by default. Use HOST=0.0.0.0 to connect a phone: it must be
+# paired first (see pairing.py). The connection is not encrypted, so use a network you trust.
 HOST = os.getenv("HOST") or "127.0.0.1"
 PORT = int(os.getenv("PORT") or 3000)
 # Browser origins allowed to call the API (the mobile app is not affected by CORS).

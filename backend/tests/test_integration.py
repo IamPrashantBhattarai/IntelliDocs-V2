@@ -18,7 +18,7 @@ pytestmark = [
 
 @pytest.fixture
 def real(isolated):
-    with TestClient(main.app) as c:
+    with TestClient(main.app, "http://localhost:3000", client=("127.0.0.1", 50000)) as c:
         yield c
 
 

@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../config.dart';
 import '../models.dart';
 import 'log.dart';
+import 'pairing.dart';
 
 enum ApiProblem {
   offline, // the backend did not reply
@@ -30,6 +31,14 @@ class ApiException implements Exception {
 /// All calls to the IntelliDocs backend. Every method throws [ApiException] on failure.
 class ApiService {
   const ApiService();
+
+  /// Exchanges the 6-digit code shown by the backend for this phone's own key.
+  Future<void> pair(String code) async {
+    final request = http.MultipartRequest('POST', _address('/api/pair'));
+    request.fields['code'] = code;
+    final body = await _send(request);
+    await Pairing.save(body['key']);
+  }
 
   Future<UploadResult> uploadFile(File file) async {
     final request = http.MultipartRequest('POST', _address('/api/upload'));
@@ -78,7 +87,7 @@ class ApiService {
   Future<File> downloadFile(Document document) async {
     final http.Response response;
     try {
-      response = await http.get(Uri.parse(document.url));
+      response = await http.get(Uri.parse(document.url), headers: Pairing.headersFor(document.url));
     } on Exception catch (e) {
       log('Api', 'download failed: ${e.runtimeType}');
       throw _offline;
@@ -106,6 +115,7 @@ class ApiService {
   /// Sends a request and returns the JSON reply. All errors are turned into [ApiException] here.
   Future<Map<String, dynamic>> _send(http.BaseRequest request) async {
     final name = '${request.method} ${request.url.path}';
+    request.headers.addAll(Pairing.headersFor(request.url.toString()));
     final http.Response response;
     try {
       response = await http.Response.fromStream(await request.send());
@@ -121,6 +131,7 @@ class ApiService {
     } on FormatException {
       body = null; // not JSON, handled below
     }
+    if (response.statusCode == 401) Pairing.isNeeded.value = true; // shows the PairScreen
     if (response.statusCode != 200) {
       final detail = body is Map ? body['detail'] : null;
       final message = detail is String ? detail : 'The server failed (error ${response.statusCode}).';

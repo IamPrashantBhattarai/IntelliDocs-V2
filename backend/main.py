@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 import config
+import pairing
 import storage
 from classificationModel import predict_category
 from documentStore import get_store
@@ -22,6 +23,16 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(level
 logger = logging.getLogger("intellidocs")
 
 app = FastAPI(title="IntelliDocs API", version="2.0")
+
+
+@app.middleware("http")
+async def only_paired_devices(request: Request, call_next):
+    """Runs before every request. Only /api/pair is open to devices that are not paired yet."""
+    if request.url.path != "/api/pair" and not pairing.is_allowed(request):
+        return JSONResponse(status_code=401, content={"detail": "This device is not paired with the backend."})
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=config.CORS_ORIGIN_REGEX,
@@ -63,6 +74,12 @@ def describe(request: Request, doc: Dict[str, Any]) -> Dict[str, Any]:
         "created_at": doc["created_at"],
         "warnings": doc["warnings"],
     }
+
+
+@app.post("/api/pair")
+def pair_device(code: str = Form(...)) -> Dict[str, str]:
+    """Exchange the code shown by the backend for this device's own key."""
+    return {"key": pairing.pair(code)}
 
 
 @app.get("/api/health")
@@ -165,4 +182,6 @@ def process_input(request: Request, key: int, text_prompt: Optional[str] = Form(
 if __name__ == "__main__":
     import uvicorn
 
+    if pairing.open_to_network():
+        print(f"\n  Pairing code for a new phone: {pairing.new_code()}  (works once)\n", flush=True)
     uvicorn.run(app, host=config.HOST, port=config.PORT)

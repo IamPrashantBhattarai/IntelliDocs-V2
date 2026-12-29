@@ -12,6 +12,7 @@ import imageRetrievalModel
 import main
 import storage
 
+THIS_COMPUTER = "http://localhost:3000"
 real_get_llm = freewillModel.get_llm  # tests may replace the module attribute
 
 
@@ -62,5 +63,5 @@ def client(isolated, monkeypatch):
     monkeypatch.setattr(
         documentStore, "read_image", lambda image: {"text": "Citizenship No 12-34 Ram Thapa", "unsure_numbers": []}
     )
-    with TestClient(main.app, raise_server_exceptions=False) as c:
+    with TestClient(main.app, THIS_COMPUTER, raise_server_exceptions=False, client=("127.0.0.1", 50000)) as c:
         yield c
