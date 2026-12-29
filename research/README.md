@@ -255,6 +255,54 @@ Test vehicles, old and new code each run once:
 Our engine numbers never contain a real O, so on real ones there will be more false warnings.
 Still weak: the model name (55), blurred photos (74.9) and very bad photos (69.0).
 
+## 5. Training Tesseract on real printed words (Mozhi)
+
+```bash
+$PY ocr/mozhi.py split && $PY ocr/mozhi.py pages
+$PY ocr/mozhi.py train --name slow --rate 0.0001 --minutes 60
+$PY ocr/mozhi.py export runs/ocr/mozhi/slow/<best>.checkpoint
+$PY ocr/mozhi.py score --name ours --model nep=runs/ocr/mozhi/slow/best
+```
+
+**Result: much better on books, worse on our documents. The model is not used in the app.**
+
+- **Data:** 200,060 real word images from Hindi and Marathi books (Mozhi, IIIT Hyderabad, CC BY 4.0). No public set
+  of real Nepali printed words was found.
+- **Own split:** in the official split 723 of 740 Hindi and 874 of 903 Marathi test pages are also training pages.
+  Here whole books are kept apart. Words with letters that Nepali does not use are left out of the training.
+- **Training:** Google's `tessdata_best` Nepali model, 133,064 words, two learning rates, one hour each. The
+  validation books chose 0.0001 over 0.0005; the two were close.
+
+Words read exactly on the test books, scored once (3,000 words per language, only words with letters that Nepali
+uses, 95% range over pages):
+
+| | Hindi | Marathi |
+|---|---|---|
+| Model in the app (`nep` of the conda package) | 74.3 (72.6-75.9) | 80.9 (79.3-82.5) |
+| `tessdata_best` nep, the starting point | 70.2 (68.4-71.9) | 73.5 (71.8-75.2) |
+| **Trained on Mozhi** | **90.2** (89.0-91.3) | **96.3** (95.4-96.9) |
+
+Important fields read exactly on the fake documents (dev people, 350 photos each, whole app pipeline):
+
+| | Cards | Bluebooks |
+|---|---|---|
+| Model in the app | **92.2** (90.1-94.2) | **82.1** (78.7-85.3) |
+| `tessdata_best` nep | 91.8 | 78.2 |
+| Trained on Mozhi | 88.4 (86.0-90.8) | 77.6 (74.2-80.9) |
+
+Trained minus app, over people: cards -3.8 (-5.4 to -2.3), bluebooks -4.4 (-5.5 to -3.5).
+
+What went wrong, from the mistakes:
+
+1. **Spaces are lost.** The training images are single words, so the model never saw a space. Neighbouring words
+   joined together: 7 -> 380 on the cards.
+2. **Digits get worse.** Few training words have Nepali digits. Words with digits found on the cards: 92.1 -> 87.1%.
+3. **Part of the bluebook loss is the starting model.** `tessdata_best` alone already reads the number plate much worse
+   (83 -> 57 on the vehicle page).
+
+Limits: the documents are our own fake ones; one training run per learning rate; the Nepali character set of Google's
+model has no ऊ, so no training that starts from it can teach that letter.
+
 ## Notes for the v2 paper
 
 - v1 Table 3 reports P@5 = 84%, which is impossible for text→image retrieval with one
